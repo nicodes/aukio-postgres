@@ -36,7 +36,9 @@ jobs:
       - uses: ./.github/actions/toolchain
       - run: mise run test:lint
       - run: mise run test:unit
+      - run: mise run test:sim
       - run: mise run test:fuzz
+      - run: mise run test:security
 
   full:
     if: "${{ github.event_name != 'pull_request' || (github.event.pull_request.draft != true && contains(github.event.pull_request.labels.*.name, 'full-ci')) }}"
@@ -64,3 +66,6 @@ jobs:
       - uses: ./.github/actions/toolchain
       - run: mise run build
       - run: mise run test
+      # A real PostgreSQL needs a container engine, which the Linux runners have.
+      - if: "${{ startsWith(matrix.platform, 'linux') }}"
+        run: mise run test:integration

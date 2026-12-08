@@ -173,6 +173,8 @@ fn detail_begin_op(c: Conn, need_sql: bool) -> Status {
     detail_check(c);
     if slots[c.index].state != SLOT_IDLE { return Status.Misuse; }
     if need_sql && slots[c.index].sql.len == 0 { return Status.Misuse; }
+    slots[c.index].notice.clear();
+    slots[c.index].notices = 0;
     if !detail_drain(c) { return detail_fail(c, Status.Protocol); }
     results_clear(slots[c.index].results);
     slots[c.index].failed = false;

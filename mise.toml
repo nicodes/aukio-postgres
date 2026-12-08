@@ -62,6 +62,10 @@ run = "python tools/run_tests.py sim"
 description = "Run the client against a hostile server and check that misused handles stop the program"
 run = "python tools/run_tests.py security"
 
+[tasks."test:integration"]
+description = "Run the client against a disposable PostgreSQL from the pinned official image (needs docker or podman)"
+run = "python tools/run_tests.py integration"
+
 [tasks."test:fuzz"]
 description = "Fuzz the message decoder with mutated and random input on both Goose backends"
 run = "python tools/run_tests.py fuzz"

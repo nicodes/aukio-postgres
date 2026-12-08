@@ -1,0 +1,112 @@
+== logins
+ok login
+ok login: version looks like a PostgreSQL
+ok login: query
+ok login: user
+ok login: database
+ok login
+ok login: version looks like a PostgreSQL
+ok login: query
+ok login: user
+ok login: database
+ok login
+ok login: version looks like a PostgreSQL
+ok login: query
+ok login: user
+ok login: database
+ok login
+ok login: sqlstate
+ok login
+ok login: sqlstate
+ok login
+ok login: sqlstate
+ok login
+ok login: sqlstate
+== session
+ok session: connect
+ok session: migration script
+ok session: last tag
+ok session: insert player
+ok session: one row returned
+ok session: name round trip
+ok session: bytes as hex
+ok session: bigserial
+ok session: tag
+ok session: typed parameters
+ok session: int8 min
+ok session: int8 max
+ok session: int4 min
+ok session: float8 round trip
+ok session: bool
+ok session: null text
+ok session: bytea
+ok session: bytea value
+ok session: numeric as text
+ok session: infinity
+ok session: null column
+ok session: column types
+ok session: text column type
+ok session: unique violation
+ok session: unique sqlstate
+ok session: unique constraint
+ok session: unique detail
+ok session: syntax error
+ok session: syntax sqlstate
+ok session: missing table
+ok session: missing table sqlstate
+ok session: division by zero
+ok session: division sqlstate
+ok session: usable after errors
+ok transaction: begin
+ok transaction: status
+ok transaction: insert
+ok transaction: rollback
+ok transaction: count
+ok transaction: rolled back row is gone
+ok transaction: begin again
+ok transaction: insert again
+ok transaction: failing statement
+ok transaction: failed state
+ok transaction: aborted block
+ok transaction: aborted sqlstate
+ok transaction: commit of a failed block
+ok transaction: server rolled it back
+ok transaction: nothing committed
+ok transaction: commit
+ok transaction: committed row stays
+ok notice: statement
+ok notice: count
+ok notice: message
+ok board: fill
+ok board: top five
+ok board: rows
+ok board: columns
+ok board: sorted by score
+ok board: around a player
+ok board: five neighbours
+ok limits: a thousand rows
+ok limits: rows
+ok limits: last value
+ok limits: too many cells
+ok limits: truncated
+ok limits: still connected
+ok limits: a message bigger than the buffer
+ok limits: connection closed
+ok limits: reconnect
+ok timeout: stuck query
+ok timeout: probe connect
+ok timeout: the server stopped the query
+ok timeout: reconnect
+ok timeout: usable again
+ok session finished
+== pool
+ok pool setup
+ok pool worker
+ok pool worker
+ok pool worker
+ok pool worker
+ok pool worker
+ok pool worker
+ok pool: rows written
+ok pool: workers
+ok pool verified

@@ -10,23 +10,39 @@ let PROTOCOL_VERSION: i64 = 196608;
 let CANCEL_REQUEST_CODE: i64 = 80877102;
 
 // Backend message kinds (the first byte of a message from the server).
-let KIND_AUTH:                  u8 = 'R';
-let KIND_BACKEND_KEY:           u8 = 'K';
-let KIND_PARAMETER_STATUS:      u8 = 'S';
-let KIND_READY:                 u8 = 'Z';
-let KIND_ROW_DESCRIPTION:       u8 = 'T';
-let KIND_DATA_ROW:              u8 = 'D';
-let KIND_COMMAND_COMPLETE:      u8 = 'C';
-let KIND_ERROR:                 u8 = 'E';
-let KIND_NOTICE:                u8 = 'N';
-let KIND_PARSE_COMPLETE:        u8 = '1';
-let KIND_BIND_COMPLETE:         u8 = '2';
-let KIND_CLOSE_COMPLETE:        u8 = '3';
-let KIND_NO_DATA:               u8 = 'n';
-let KIND_PORTAL_SUSPENDED:      u8 = 's';
+let KIND_AUTH: u8 = 'R';
+// The message type byte for BackendKeyData.
+let KIND_BACKEND_KEY: u8 = 'K';
+// The message type byte for ParameterStatus.
+let KIND_PARAMETER_STATUS: u8 = 'S';
+// The message type byte for ReadyForQuery.
+let KIND_READY: u8 = 'Z';
+// The message type byte for RowDescription.
+let KIND_ROW_DESCRIPTION: u8 = 'T';
+// The message type byte for DataRow.
+let KIND_DATA_ROW: u8 = 'D';
+// The message type byte for CommandComplete.
+let KIND_COMMAND_COMPLETE: u8 = 'C';
+// The message type byte for ErrorResponse.
+let KIND_ERROR: u8 = 'E';
+// The message type byte for NoticeResponse.
+let KIND_NOTICE: u8 = 'N';
+// The message type byte for ParseComplete.
+let KIND_PARSE_COMPLETE: u8 = '1';
+// The message type byte for BindComplete.
+let KIND_BIND_COMPLETE: u8 = '2';
+// The message type byte for CloseComplete.
+let KIND_CLOSE_COMPLETE: u8 = '3';
+// The message type byte for NoData.
+let KIND_NO_DATA: u8 = 'n';
+// The message type byte for PortalSuspended.
+let KIND_PORTAL_SUSPENDED: u8 = 's';
+// The message type byte for ParameterDescription.
 let KIND_PARAMETER_DESCRIPTION: u8 = 't';
-let KIND_EMPTY_QUERY:           u8 = 'I';
-let KIND_NOTIFICATION:          u8 = 'A';
+// The message type byte for EmptyQueryResponse.
+let KIND_EMPTY_QUERY: u8 = 'I';
+// The message type byte for NotificationResponse.
+let KIND_NOTIFICATION: u8 = 'A';
 
 // How `frame` found the start of a buffer.
 enum FrameStatus {

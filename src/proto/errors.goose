@@ -4,17 +4,27 @@ namespace pg;
 // by a zero byte. The codes below are the ones the server documents; unknown codes are skipped.
 
 // Field codes of an error or notice.
-let FIELD_SEVERITY:         u8 = 'S';
+let FIELD_SEVERITY: u8 = 'S';
+// The ErrorResponse field code for the severity, not localized.
 let FIELD_SEVERITY_ENGLISH: u8 = 'V';
-let FIELD_SQLSTATE:         u8 = 'C';
-let FIELD_MESSAGE:          u8 = 'M';
-let FIELD_DETAIL:           u8 = 'D';
-let FIELD_HINT:             u8 = 'H';
-let FIELD_POSITION:         u8 = 'P';
-let FIELD_SCHEMA:           u8 = 's';
-let FIELD_TABLE:            u8 = 't';
-let FIELD_COLUMN:           u8 = 'c';
-let FIELD_CONSTRAINT:       u8 = 'n';
+// The ErrorResponse field code for the SQLSTATE.
+let FIELD_SQLSTATE: u8 = 'C';
+// The ErrorResponse field code for the primary message.
+let FIELD_MESSAGE: u8 = 'M';
+// The ErrorResponse field code for the detail.
+let FIELD_DETAIL: u8 = 'D';
+// The ErrorResponse field code for the hint.
+let FIELD_HINT: u8 = 'H';
+// The ErrorResponse field code for the position in the statement.
+let FIELD_POSITION: u8 = 'P';
+// The ErrorResponse field code for the schema.
+let FIELD_SCHEMA: u8 = 's';
+// The ErrorResponse field code for the table.
+let FIELD_TABLE: u8 = 't';
+// The ErrorResponse field code for the column.
+let FIELD_COLUMN: u8 = 'c';
+// The ErrorResponse field code for the constraint.
+let FIELD_CONSTRAINT: u8 = 'n';
 
 // Looks for the field `code` in the body of an ErrorResponse or NoticeResponse. Returns its text and true, or an empty
 // slice and false when it is absent or the body is malformed before it.
@@ -47,12 +57,17 @@ fn error_body_valid(body: const u8[:]) -> bool {
 struct Auth { code: i64, salt: u8[4] }
 
 // The authentication request codes the server sends in an 'R' message.
-let AUTH_OK:            i64 = 0;
-let AUTH_CLEARTEXT:     i64 = 3;
-let AUTH_MD5:           i64 = 5;
-let AUTH_SASL:          i64 = 10;
+let AUTH_OK: i64 = 0;
+// The authentication request code for a cleartext password.
+let AUTH_CLEARTEXT: i64 = 3;
+// The authentication request code for an md5 password.
+let AUTH_MD5: i64 = 5;
+// The authentication request code for the start of SASL.
+let AUTH_SASL: i64 = 10;
+// The authentication request code for a SASL server challenge.
 let AUTH_SASL_CONTINUE: i64 = 11;
-let AUTH_SASL_FINAL:    i64 = 12;
+// The authentication request code for the final SASL message.
+let AUTH_SASL_FINAL: i64 = 12;
 
 // Decodes an 'R' body. False when it is shorter than its code requires. The data after the code of a SASL message is
 // `body[4..]`.

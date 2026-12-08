@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Commands · aukio-postgres">
+  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+
+  <title>Commands · aukio-postgres</title>
+  <link rel="canonical" href="https://nicodes.github.io/aukio-postgres/commands/">
+
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="aukio-postgres home"><span class="brand-icon" aria-hidden="true">a</span>aukio-postgres</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guide/">Guides</a><a href="../api/">API</a><a href="../commands/" aria-current="page">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <a href="#tasks">Mise tasks</a>
+      <a href="#environment">Environment variables</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Commands</h1>
+<style>
+/* Aukio site-local styles. The shared theme files stay untouched. */
+.article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
+.article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+.article th { color: var(--text); background: var(--raised); font-weight: 650; }
+.article td { color: var(--muted); background: var(--panel); }
+.article td code, .article th code, .article li code, .article dd code, .article dt code {
+  color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em;
+}
+.article .table-scroll { overflow-x: auto; }
+.article ul, .article ol { color: var(--muted); max-width: 75ch; padding-left: 1.3rem; }
+.article li + li { margin-top: .35rem; }
+.article h3 { margin-top: 1.8rem; margin-bottom: .75rem; font-size: clamp(1.3rem, 2vw, 1.65rem); letter-spacing: -.025em; }
+.article section > h3:first-of-type { margin-top: 1.4rem; }
+.article dl { max-width: 75ch; }
+.article dt { margin-top: .85rem; color: var(--text); font-weight: 650; }
+.article dd { margin: .2rem 0 0; color: var(--muted); }
+.article .api-map { max-width: none; }
+.article .api-map dt { margin-top: 0; }
+.article .api-map dd a { color: inherit; }
+.api-entry { margin: 1rem 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); overflow: hidden; scroll-margin-top: 6rem; }
+.api-entry:target { border-color: var(--mint); }
+.api-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .55rem .9rem; background: var(--raised); font: 650 .95rem/1.4 var(--mono); }
+.api-head a:not(.api-source) { color: var(--text); text-decoration: none; }
+.api-kind { color: var(--lavender); font-weight: 500; }
+.api-source { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.api-entry pre { overflow-x: auto; padding: .8rem .9rem; font: .88rem/1.6 var(--mono); border-bottom: 1px solid var(--line); }
+.api-entry p { padding: .75rem .9rem; max-width: none; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin: 1.1rem 0; }
+.sound { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+.sound strong { display: block; color: var(--text); margin-bottom: .1rem; }
+.sound span { display: block; color: var(--muted); font-size: .88rem; margin-bottom: .55rem; }
+.sound audio { width: 100%; height: 2.4rem; }
+.home-body { padding-block: 1rem 4rem; }
+.home-body > section + section { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--line); }
+.home-body h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; }
+.home-body p { max-width: 75ch; color: var(--muted); }
+.home-body p + p { margin-top: .85rem; }
+.home-body p code, .home-body dd code { color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em; }
+</style>
+<section>
+  <h2 id="tasks">Mise tasks</h2>
+  <p>Run these from a checkout. Every task works from a clean checkout after <code>mise run setup</code>, and <code>mise run help</code> lists them offline.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>mise run setup</code></td><td>Installs the tools from the lockfile, builds the pinned Goose compiler into <code>.artifacts/goose-build</code> and writes the platform file next to each program.</td></tr>
+      <tr><td><code>mise run build</code></td><td>Type-checks every program and builds each test program natively.</td></tr>
+      <tr><td><code>mise run test</code></td><td>Runs lint, unit, simulation, fuzz and security checks, each program both in process and as a native executable.</td></tr>
+      <tr><td><code>mise run test:lint</code></td><td>Formatting, layout anchors, the pure-Goose rule and the documentation checks.</td></tr>
+      <tr><td><code>mise run test:unit</code></td><td>Hash vectors from FIPS and RFC documents, message encodings against hand-worked bytes, framing, decoders and the SCRAM exchange of RFC 7677.</td></tr>
+      <tr><td><code>mise run test:sim</code></td><td>The whole client against a scripted server on Aukio's simulation backend: every login method, queries, transactions, limits, deadlines, cancellation, the pool and injected network faults.</td></tr>
+      <tr><td><code>mise run test:security</code></td><td>A hostile server (bad proofs, huge iteration counts, foreign nonces, oversized and malformed messages) and misused handles.</td></tr>
+      <tr><td><code>mise run test:fuzz</code></td><td>20,000 seeded inputs through the message decoders, with coverage floors.</td></tr>
+      <tr><td><code>mise run test:integration</code></td><td>Starts the official <code>postgres</code> image, pinned by digest, in docker or podman, with roles for each login method, runs the client against it and removes the container. Linux and macOS with a container engine.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Run one program directly with <code>mise exec -- goose run --debug tests/sim/main.goose</code>. To use a server you already have, set <code>PGHOST</code> and <code>PGPORT</code> and the roles from <code>tests/integration/postgres/setup.sh</code>, then run <code>python tools/run_tests.py integration</code>.</p>
+</section>
+<section>
+  <h2 id="environment">Environment variables</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Variable</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>PGHOST</code>, <code>PGPORT</code></td><td>The server for <code>examples/leaderboard</code> and the integration program. With both set, the integration task uses that server instead of starting a container.</td></tr>
+      <tr><td><code>PG_NATIVE=0</code></td><td>Skips the native executables in the test tasks, for a machine without a C compiler.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2 id="troubleshooting">Troubleshooting</h2>
+  <dl>
+    <dt id="missing-platform">cannot find the module platform.aukio</dt>
+    <dd>Run <code>mise run setup</code>, or generate the file with Aukio's <code>gen_platform</code>.</dd>
+    <dt id="auth-failed">The status is Server with SQLSTATE 28P01</dt>
+    <dd>The password or user is wrong, or <code>pg_hba.conf</code> has no rule for it.</dd>
+    <dt id="auth-unsupported">The status is Auth</dt>
+    <dd>The server asked for a method the client does not implement (for example GSS, SSPI or SCRAM-SHA-256-PLUS only), or its SCRAM proof did not verify.</dd>
+    <dt id="no-tls">The server requires SSL</dt>
+    <dd>0.1 has no TLS. Allow a plain connection for the client's address, or connect through a tunnel.</dd>
+    <dt id="too-large">The status is TooLarge</dt>
+    <dd>A result or message exceeded a fixed buffer. See the limits in the guide, and fetch fewer rows or columns per query.</dd>
+  </dl>
+</section>
+
+  </article>
+</div>
+  </main>
+</body>
+</html>

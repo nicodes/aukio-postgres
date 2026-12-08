@@ -11,7 +11,8 @@ let MAX_COLUMNS: i64 = 64;
 let MAX_CELLS: i64 = 4096;
 // The most bytes of cell text and column names a result set holds.
 let RESULT_BYTES: i64 = 65536;
-let NAME_BYTES:   i64 = 1024;
+// The most bytes of column names a result keeps.
+let NAME_BYTES: i64 = 1024;
 
 // A column of a result set: its name (a range of the name store), the type and the table it came from.
 struct Column { name_at: i32, name_len: i32, type_oid: u32, table_oid: u32, attribute: i16 }

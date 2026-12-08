@@ -10,16 +10,26 @@ let MAX_PARAMS: i64 = 32;
 let PARAM_BYTES: i64 = 8192;
 
 // Type OIDs of the built-in types the typed parameter and result helpers know.
-let OID_BOOL:        u32 = 16;
-let OID_BYTEA:       u32 = 17;
-let OID_INT8:        u32 = 20;
-let OID_INT2:        u32 = 21;
-let OID_INT4:        u32 = 23;
-let OID_TEXT:        u32 = 25;
-let OID_FLOAT4:      u32 = 700;
-let OID_FLOAT8:      u32 = 701;
-let OID_VARCHAR:     u32 = 1043;
-let OID_NUMERIC:     u32 = 1700;
+let OID_BOOL: u32 = 16;
+// The type OID of bytea.
+let OID_BYTEA: u32 = 17;
+// The type OID of bigint.
+let OID_INT8: u32 = 20;
+// The type OID of smallint.
+let OID_INT2: u32 = 21;
+// The type OID of integer.
+let OID_INT4: u32 = 23;
+// The type OID of text.
+let OID_TEXT: u32 = 25;
+// The type OID of real.
+let OID_FLOAT4: u32 = 700;
+// The type OID of double precision.
+let OID_FLOAT8: u32 = 701;
+// The type OID of varchar.
+let OID_VARCHAR: u32 = 1043;
+// The type OID of numeric.
+let OID_NUMERIC: u32 = 1700;
+// The type OID of timestamptz.
 let OID_TIMESTAMPTZ: u32 = 1184;
 
 // The parameters of the next statement.

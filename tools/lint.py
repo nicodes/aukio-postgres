@@ -4,7 +4,8 @@
    coroutine (draft 2).
 2. The product is pure Goose: no tracked file is C, C++, Objective-C or another compiled source.
 3. The only tracked Markdown file is the root README.md.
-4. The README, when present, carries the digest of the reviewed source it was generated from.
+4. The README, when present, carries the digest of the reviewed source it was generated from, and the site in docs/
+   ships the repository's own example byte for byte.
 """
 
 from pathlib import Path
@@ -71,6 +72,16 @@ def check_tree():
 
 def check_docs():
     problems = []
+    docs = ROOT / "docs"
+    if docs.exists():
+        for name in ("main", "tasks"):
+            published = docs / "assets" / f"leaderboard-{name}.goose"
+            example = ROOT / "examples" / "leaderboard" / f"{name}.goose"
+            if not published.is_file() or published.read_bytes() != example.read_bytes():
+                problems.append(f"docs/assets/{published.name} differs from {example.relative_to(ROOT)}: refresh the site")
+        for name in (".nojekyll", "index.html"):
+            if not (docs / name).is_file():
+                problems.append(f"docs/{name} is missing")
     readme_path = ROOT / "README.md"
     if readme_path.exists():
         readme = readme_path.read_bytes()

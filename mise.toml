@@ -1,0 +1,57 @@
+min_version = "2026.11.7"
+
+[tools]
+cmake = "4.1.2"
+ninja = "1.13.1"
+python = "3.13.11"
+
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "windows-x64"]
+task.run_auto_install = false
+
+[env]
+GOOSE_HOME = "{{config_root}}/.artifacts/goose"
+PYTHONUTF8 = "1"
+PYTHONDONTWRITEBYTECODE = "1"
+_.path = ["{{config_root}}/.artifacts/goose-build"]
+
+[tasks.help]
+description = "List the implemented tasks"
+run = "mise tasks ls"
+
+[tasks.setup]
+description = "Install the toolchain, build the pinned Goose compiler and write the git-ignored Aukio platform files"
+run = [
+    "mise install --locked",
+    "python tools/setup_goose.py",
+    "python tools/gen_platforms.py {{os()}}",
+]
+
+[tasks.build]
+description = "Build every example and test program as a native executable, in release and debug, and verify what it prints"
+run = "python tools/build.py"
+
+[tasks.test]
+description = "Run the lint, unit and fuzz checks"
+run = [
+    { task = "test:lint" },
+    { task = "test:unit" },
+    { task = "test:fuzz" },
+]
+
+[tasks."test:lint"]
+description = "Check formatting, that every program type-checks, the pure-Goose tree and the documentation files"
+run = [
+    "goose format --check .",
+    "python tools/run_tests.py check",
+    "python tools/lint.py",
+]
+
+[tasks."test:unit"]
+description = "Run the hash, codec and protocol unit programs on both Goose backends"
+run = "python tools/run_tests.py unit"
+
+[tasks."test:fuzz"]
+description = "Fuzz the message decoder with mutated and random input on both Goose backends"
+run = "python tools/run_tests.py fuzz"

@@ -1,0 +1,26 @@
+ok hostile: statement kind
+ok hostile: connection closed after the violation
+ok hostile case finished
+ok hostile: statement kind
+ok hostile: connection closed after the violation
+ok hostile case finished
+ok hostile: statement kind
+ok hostile: connection closed after the violation
+ok hostile case finished
+ok hostile: statement kind
+ok hostile: connection closed after the violation
+ok hostile case finished
+ok hostile: statement kind
+ok hostile: connection closed after the violation
+ok hostile case finished
+ok hostile: statement kind
+ok hostile: connection closed after the violation
+ok hostile case finished
+ok hostile 6: first answer
+ok hostile 6: unsolicited ReadyForQuery
+ok hostile: connection closed after the violation
+ok hostile case finished
+ok trust: connect
+ok trust: query
+ok trust: no password message was sent
+ok trusting case finished

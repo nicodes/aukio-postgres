@@ -1,0 +1,199 @@
+ok login: connected
+ok login: server version
+ok login: backend pid
+ok login: idle
+ok login trust
+ok login: connected
+ok login: server version
+ok login: backend pid
+ok login: idle
+ok login cleartext
+ok login: sqlstate
+ok login cleartext, wrong password
+ok login: connected
+ok login: server version
+ok login: backend pid
+ok login: idle
+ok login md5
+ok login: sqlstate
+ok login md5, wrong password
+ok login: connected
+ok login: server version
+ok login: backend pid
+ok login: idle
+ok login scram
+ok login: sqlstate
+ok login scram, wrong password
+ok login scram, server proves nothing
+ok login scram, hostile iteration count
+ok login scram, foreign nonce
+ok login without a supported SASL mechanism
+ok login with an unsupported method
+ok login with an oversized message
+ok login with garbage
+ok queries: connect
+ok simple: select
+ok simple: rows
+ok simple: columns
+ok simple: column name
+ok simple: text
+ok simple: tag
+ok simple: rows affected
+ok simple: get_i64
+ok simple: two statements
+ok simple: last result set wins
+ok simple: last result set value
+ok extended: echo
+ok extended: parameters seen
+ok extended: first parameter
+ok extended: second parameter
+ok extended: null parameter
+ok extended: column types
+ok extended: echoed text
+ok extended: null result
+ok extended: column index
+ok extended: again
+ok extended: again first parameter
+ok extended: again parameter count
+ok rows: select
+ok rows: count
+ok rows: name
+ok rows: i64
+ok rows: bool true
+ok rows: bool false
+ok rows: null note
+ok rows: empty text is not null
+ok rows: column type bool
+ok insert
+ok insert: rows affected
+ok insert: no rows
+ok notice: query
+ok notice: count
+ok notice: last
+ok error: statement
+ok error: sqlstate
+ok error: message
+ok error: still connected
+ok error: unique violation
+ok error: constraint
+ok error: detail
+ok error: next query
+ok error: sqlstate cleared
+ok transaction: begin
+ok transaction: status T
+ok transaction: failing statement
+ok transaction: status E
+ok transaction: aborted block
+ok transaction: aborted sqlstate
+ok transaction: rollback
+ok transaction: idle again
+ok transaction: begin again
+ok transaction: insert
+ok transaction: commit
+ok transaction: commit tag
+ok transaction: committed
+ok misuse: simple query with parameters
+ok misuse: sql too long
+ok limits: three hundred rows
+ok limits: all rows kept
+ok limits: last row
+ok limits: too many cells
+ok limits: truncated
+ok limits: rows kept
+ok limits: result bytes
+ok limits: two big rows fit
+ok limits: too many columns
+ok limits: no columns kept
+ok limits: still usable
+ok close
+ok closed
+ok reconnect
+ok reconnect: query
+ok close again
+ok queries finished
+ok connections served
+ok goodbyes
+ok timeout: connect
+ok timeout: stuck query
+ok timeout: waited the deadline
+ok timeout: connection abandoned
+ok timeout: cancel request reached the server
+ok timeout: cancel names the backend
+ok timeout: cancel carries the key
+ok timeout: closed connection refuses queries
+ok timeout: reconnect
+ok timeout: query after reconnect
+ok timeout: aukio_timeout dropped the query
+ok timeout: second cancel
+ok timeout: abandoned
+ok timeouts finished
+ok failure: refused
+ok failure: refused reason
+ok failure: query on a connection that never connected
+ok failure: query before connect
+ok failure: connect
+ok failure: connect twice
+ok failure: query with a deadline that is met
+ok failure: deadline result
+ok failure: server hangs up mid-query
+ok failure: connection unusable afterwards
+ok failure: query after hang-up
+ok failures finished
+ok rough network, seed run
+ok rough network, seed run
+ok rough network, seed run
+ok rough network, seed run
+ok rough network, seed run
+ok rough network, seed run
+ok rough network, seed run
+ok rough network, seed run
+ok rough network, seed run
+ok rough network, seed run
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: a clean outcome
+ok failing streams: some runs survive and some do not
+ok pool is valid
+ok pool user 0
+ok pool user 1
+ok pool user 2
+ok pool user 3
+ok pool made two connections
+ok pool: waiters came after the first two

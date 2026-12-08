@@ -33,11 +33,13 @@ description = "Build every example and test program as a native executable, in r
 run = "python tools/build.py"
 
 [tasks.test]
-description = "Run the lint, unit and fuzz checks"
+description = "Run the lint, unit, simulation, fuzz and security checks"
 run = [
     { task = "test:lint" },
     { task = "test:unit" },
+    { task = "test:sim" },
     { task = "test:fuzz" },
+    { task = "test:security" },
 ]
 
 [tasks."test:lint"]
@@ -51,6 +53,18 @@ run = [
 [tasks."test:unit"]
 description = "Run the hash, codec and protocol unit programs on both Goose backends"
 run = "python tools/run_tests.py unit"
+
+[tasks."test:sim"]
+description = "Run the client against a scripted backend on Aukio's simulation backend: logins, queries, transactions, limits, timeouts, the pool and injected faults"
+run = "python tools/run_tests.py sim"
+
+[tasks."test:security"]
+description = "Run the client against a hostile server and check that misused handles stop the program"
+run = "python tools/run_tests.py security"
+
+[tasks."test:integration"]
+description = "Run the client against a disposable PostgreSQL from the pinned official image (needs docker or podman)"
+run = "python tools/run_tests.py integration"
 
 [tasks."test:fuzz"]
 description = "Fuzz the message decoder with mutated and random input on both Goose backends"

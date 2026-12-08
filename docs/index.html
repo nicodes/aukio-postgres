@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="aukio-postgres">
+  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+
+  <title>aukio-postgres</title>
+  <link rel="canonical" href="https://nicodes.github.io/aukio-postgres/">
+
+  <link rel="stylesheet" href="./assets/site.css">
+  <script src="./assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="./" aria-label="aukio-postgres home"><span class="brand-icon" aria-hidden="true">a</span>aukio-postgres</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="./start/">Quickstart</a><a href="./guide/">Guides</a><a href="./api/">API</a><a href="./commands/">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<style>
+/* Aukio site-local styles. The shared theme files stay untouched. */
+.article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
+.article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+.article th { color: var(--text); background: var(--raised); font-weight: 650; }
+.article td { color: var(--muted); background: var(--panel); }
+.article td code, .article th code, .article li code, .article dd code, .article dt code {
+  color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em;
+}
+.article .table-scroll { overflow-x: auto; }
+.article ul, .article ol { color: var(--muted); max-width: 75ch; padding-left: 1.3rem; }
+.article li + li { margin-top: .35rem; }
+.article h3 { margin-top: 1.8rem; margin-bottom: .75rem; font-size: clamp(1.3rem, 2vw, 1.65rem); letter-spacing: -.025em; }
+.article section > h3:first-of-type { margin-top: 1.4rem; }
+.article dl { max-width: 75ch; }
+.article dt { margin-top: .85rem; color: var(--text); font-weight: 650; }
+.article dd { margin: .2rem 0 0; color: var(--muted); }
+.article .api-map { max-width: none; }
+.article .api-map dt { margin-top: 0; }
+.article .api-map dd a { color: inherit; }
+.api-entry { margin: 1rem 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); overflow: hidden; scroll-margin-top: 6rem; }
+.api-entry:target { border-color: var(--mint); }
+.api-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .55rem .9rem; background: var(--raised); font: 650 .95rem/1.4 var(--mono); }
+.api-head a:not(.api-source) { color: var(--text); text-decoration: none; }
+.api-kind { color: var(--lavender); font-weight: 500; }
+.api-source { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.api-entry pre { overflow-x: auto; padding: .8rem .9rem; font: .88rem/1.6 var(--mono); border-bottom: 1px solid var(--line); }
+.api-entry p { padding: .75rem .9rem; max-width: none; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin: 1.1rem 0; }
+.sound { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+.sound strong { display: block; color: var(--text); margin-bottom: .1rem; }
+.sound span { display: block; color: var(--muted); font-size: .88rem; margin-bottom: .55rem; }
+.sound audio { width: 100%; height: 2.4rem; }
+.home-body { padding-block: 1rem 4rem; }
+.home-body > section + section { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--line); }
+.home-body h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; }
+.home-body p { max-width: 75ch; color: var(--muted); }
+.home-body p + p { margin-top: .85rem; }
+.home-body p code, .home-body dd code { color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em; }
+</style>
+<section class="hero wrap">
+  <div class="hero-copy">
+    <h1>PostgreSQL for <em>Goose.</em></h1>
+    <p class="lede">aukio-postgres is a PostgreSQL client written in Goose on Aukio. A task connects, runs queries with typed parameters and reads typed results with ordinary calls such as <code>pg_exec(c)</code>, and every byte of memory is a fixed array your program owns.</p>
+    <div class="actions">
+      <a class="button primary" href="./start/">Get started</a>
+      <a class="button secondary" href="./guide/">Read the guides</a>
+    </div>
+  </div>
+  <div>
+    <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>mise exec -- goose run examples/leaderboard/main.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>connected to PostgreSQL 17
+inserted ada: INSERT 0 1
+inserted linus: INSERT 0 1
+inserted grace: INSERT 0 1
+1. grace 210
+2. ada 120
+3. linus 95
+the leaderboard had 3 rows</pre></figure>
+  </div>
+</section>
+<div class="wrap home-body">
+  <section>
+    <h2 id="today">What it does today</h2>
+    <p>Version 0.1 speaks the PostgreSQL version 3 protocol over plain TCP, on Linux and macOS, on Aukio's runtime. It has no TLS: connect over a trusted network, a tunnel or a local socket proxy. The API will change.</p>
+    <dl>
+      <dt>Logins</dt><dd>Trust, cleartext password, md5 and SCRAM-SHA-256, the method PostgreSQL has used by default since version 14. The SCRAM exchange refuses a server that does not prove it knows the password.</dd>
+      <dt>Queries</dt><dd><code>pg_simple</code> runs a script of statements; <code>pg_exec</code> runs one statement with up to 32 typed parameters through the extended protocol, so values are never pasted into SQL.</dd>
+      <dt>Results</dt><dd>Rows and columns in fixed storage, read as text or with <code>pg::get_i64</code>, <code>pg::get_f64</code>, <code>pg::get_bool</code> and <code>pg::get_bytes</code>. NULL is its own answer. Errors carry the SQLSTATE, message, detail and constraint.</dd>
+      <dt>Transactions</dt><dd><code>pg_begin</code>, <code>pg_commit</code> and <code>pg_rollback</code>, and <code>pg::transaction_status</code> to see whether a block failed.</dd>
+      <dt>Deadlines and cancellation</dt><dd><code>pg_exec_within</code> stops waiting after a number of milliseconds and sends a cancel request on a second connection, then the connection is usable again after <code>pg_connect</code>.</dd>
+      <dt>A pool</dt><dd><code>pg::pool</code>, <code>pg_acquire</code> and <code>pg::release</code> share a fixed number of connections between tasks.</dd>
+      <dt>Tested three ways</dt><dd>Message codecs against vectors worked out from the protocol documentation, the whole client against a scripted server on Aukio's deterministic simulation backend with injected faults and a hostile server, and integration against the official <code>postgres</code> image.</dd>
+    </dl>
+  </section>
+  <section>
+    <h2 id="pure-goose">Only Goose</h2>
+    <p>The client is written in Goose, with no C source. SHA-256, HMAC, PBKDF2 and MD5 are Goose too, written from their specifications and checked against the published vectors, and the repository's checks fail if a C or C++ file appears.</p>
+  </section>
+</div>
+
+  </main>
+</body>
+</html>

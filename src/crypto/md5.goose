@@ -3,6 +3,7 @@ namespace pg;
 // MD5 (RFC 1321), only for the server's `md5` password method, which hashes the password with MD5 whether we like it
 // or not. It is not used for anything else.
 
+// The MD5 sine-table constants (RFC 1321).
 let MD5_K: u32[64] = [
     0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
     0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
@@ -13,6 +14,7 @@ let MD5_K: u32[64] = [
     0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
     0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
 ];
+// The MD5 per-round shift amounts (RFC 1321).
 let MD5_SHIFT: u32[16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
 
 // A running MD5 computation, a plain value like `Sha256`.

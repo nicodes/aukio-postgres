@@ -1,0 +1,8 @@
+connected to PostgreSQL 17
+inserted ada: INSERT 0 1
+inserted linus: INSERT 0 1
+inserted grace: INSERT 0 1
+1. grace 210
+2. ada 120
+3. linus 95
+the leaderboard had 3 rows

@@ -7,7 +7,7 @@ import shutil
 import sys
 
 from common import ARTIFACTS, EXE, ROOT, goose_binary, run
-from run_tests import FUZZ, HOSTILE, SIM, UNIT
+from run_tests import FUZZ, HOSTILE, INTEGRATION, SIM, UNIT
 
 OUTPUT = ARTIFACTS / "build"
 
@@ -25,7 +25,11 @@ def main():
             want = (ROOT / "tests" / "expected" / expected).read_text(encoding="utf-8")
             if done.stdout != want:
                 raise SystemExit(f"{mode} {program} printed unexpected output:\n{done.stdout}")
-    print(f"Built and verified {len(programs)} programs in release and debug in {OUTPUT}")
+        # The integration programs need a server: built here, run by `mise run test:integration`.
+        for program, _, _ in INTEGRATION:
+            binary = OUTPUT / mode / (program.replace("/", "-").removesuffix(".goose") + EXE)
+            run([goose, "build", *flags, program, "-o", binary])
+    print(f"Built and verified {len(programs)} programs and built {len(INTEGRATION)} integration programs in release and debug in {OUTPUT}")
 
 
 if __name__ == "__main__":

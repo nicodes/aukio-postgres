@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Quickstart · aukio-postgres">
+  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+
+  <title>Quickstart · aukio-postgres</title>
+  <link rel="canonical" href="https://nicodes.github.io/aukio-postgres/start/">
+
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="aukio-postgres home"><span class="brand-icon" aria-hidden="true">a</span>aukio-postgres</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/" aria-current="page">Quickstart</a><a href="../guide/">Guides</a><a href="../api/">API</a><a href="../commands/">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <a href="#requirements">Requirements</a>
+      <a href="#clone">Clone and set up</a>
+      <a href="#server">Start a server to talk to</a>
+      <a href="#hello">Run the leaderboard example</a>
+      <a href="#project">Use it in your own program</a>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Quickstart</h1>
+<style>
+/* Aukio site-local styles. The shared theme files stay untouched. */
+.article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
+.article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+.article th { color: var(--text); background: var(--raised); font-weight: 650; }
+.article td { color: var(--muted); background: var(--panel); }
+.article td code, .article th code, .article li code, .article dd code, .article dt code {
+  color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em;
+}
+.article .table-scroll { overflow-x: auto; }
+.article ul, .article ol { color: var(--muted); max-width: 75ch; padding-left: 1.3rem; }
+.article li + li { margin-top: .35rem; }
+.article h3 { margin-top: 1.8rem; margin-bottom: .75rem; font-size: clamp(1.3rem, 2vw, 1.65rem); letter-spacing: -.025em; }
+.article section > h3:first-of-type { margin-top: 1.4rem; }
+.article dl { max-width: 75ch; }
+.article dt { margin-top: .85rem; color: var(--text); font-weight: 650; }
+.article dd { margin: .2rem 0 0; color: var(--muted); }
+.article .api-map { max-width: none; }
+.article .api-map dt { margin-top: 0; }
+.article .api-map dd a { color: inherit; }
+.api-entry { margin: 1rem 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); overflow: hidden; scroll-margin-top: 6rem; }
+.api-entry:target { border-color: var(--mint); }
+.api-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .55rem .9rem; background: var(--raised); font: 650 .95rem/1.4 var(--mono); }
+.api-head a:not(.api-source) { color: var(--text); text-decoration: none; }
+.api-kind { color: var(--lavender); font-weight: 500; }
+.api-source { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.api-entry pre { overflow-x: auto; padding: .8rem .9rem; font: .88rem/1.6 var(--mono); border-bottom: 1px solid var(--line); }
+.api-entry p { padding: .75rem .9rem; max-width: none; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin: 1.1rem 0; }
+.sound { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+.sound strong { display: block; color: var(--text); margin-bottom: .1rem; }
+.sound span { display: block; color: var(--muted); font-size: .88rem; margin-bottom: .55rem; }
+.sound audio { width: 100%; height: 2.4rem; }
+.home-body { padding-block: 1rem 4rem; }
+.home-body > section + section { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--line); }
+.home-body h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; }
+.home-body p { max-width: 75ch; color: var(--muted); }
+.home-body p + p { margin-top: .85rem; }
+.home-body p code, .home-body dd code { color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em; }
+</style>
+<section>
+  <h2 id="requirements">Requirements</h2>
+  <p>aukio-postgres builds on <a href="https://nicodes.github.io/aukio/">Aukio</a>, whose coroutines exist only on Goose <code>main</code>, so you need the Goose commit named in <code>goose.pin</code>, built from source. You need <a href="https://mise.jdx.dev/">Mise</a>, Git and Python 3, and a system C compiler for native builds. Real sockets work on Linux and macOS. To run the tests against a real server you also need docker or podman.</p>
+</section>
+<section>
+  <h2 id="clone">Clone and set up</h2>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>git clone https://github.com/nicodes/aukio-postgres.git &amp;&amp; cd aukio-postgres</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption></figure>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>mise run setup</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption></figure>
+  <p>Setup installs the tools from the lockfile, builds the pinned Goose compiler into <code>.artifacts/goose-build</code> (a few minutes the first time) and writes the git-ignored <code>platform/aukio.goose</code> next to each program.</p>
+</section>
+<section>
+  <h2 id="server">Start a server to talk to</h2>
+  <p>Any PostgreSQL 14 or newer reachable over plain TCP works. For a disposable one, the integration task starts the official image with the roles the example uses, runs the integration program against it and removes the container. To keep a server running, start the same image yourself:</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>docker run -d --name pg -e POSTGRES_PASSWORD=postgres-secret -p 127.0.0.1:5432:5432 -v "$PWD/tests/integration/postgres:/docker-entrypoint-initdb.d:ro" postgres:17</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption></figure>
+  <p>Remove it with <code>docker rm -f pg</code>. The init script creates the roles <code>scram_user</code>, <code>md5_user</code> and <code>clear_user</code> and the database <code>shop</code>.</p>
+</section>
+<section>
+  <h2 id="hello">Run the leaderboard example</h2>
+  <p>The example is two files: a coroutine with a task table, and a main file. <a href="../assets/leaderboard-tasks.goose" download>leaderboard-tasks.goose</a> is <code>examples/leaderboard/tasks.goose</code>:</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>leaderboard-tasks.goose</strong><button type="button" class="copy" data-copy aria-label="Copy leaderboard-tasks.goose" hidden></button></div><pre tabindex="0"><code>// tasks.goose
+
+// Prints a status that is not Ok with what the server said, and returns true when the operation worked.
+fn worked(what: const u8[:], c: pg::Conn, st: pg::Status) -&gt; bool {
+    if st == pg::Status.Ok { return true; }
+    if st == pg::Status.Server {
+        print(what, &quot; failed: &quot;, pg::error_sqlstate(c), &quot; &quot;, pg::error_message(c));
+    } else {
+        print(what, &quot; failed before the server answered&quot;);
+    }
+    return false;
+}
+
+// Connects, creates a table, adds three scores with parameters and prints the leaderboard.
+coro fn leaderboard(addr: aukio::Addr) -&gt; i64 yield aukio::Waits resume aukio::Event {
+    let c = pg::connection();
+    pg::server(c, addr);
+    pg::login(c, &quot;scram_user&quot;, &quot;shop&quot;, &quot;scram-secret&quot;);
+    let connected = pg_connect(c);
+    if !worked(&quot;connect&quot;, c, connected) { pg::free(c); return 0; }
+    print(&quot;connected to PostgreSQL &quot;, pg::server_version(c)[..2]);
+
+    pg::sql(c, &quot;DROP TABLE IF EXISTS scores; CREATE TABLE scores (player text PRIMARY KEY, points bigint NOT NULL)&quot;);
+    let created = pg_simple(c);
+    if !worked(&quot;create table&quot;, c, created) { pg::free(c); return 0; }
+
+    let names = [&quot;ada&quot;, &quot;linus&quot;, &quot;grace&quot;];
+    let points = [120, 95, 210];
+    for i in 3 {
+        pg::sql(c, &quot;INSERT INTO scores (player, points) VALUES ($1, $2)&quot;);
+        pg::bind_text(c, names[i]);
+        pg::bind_i64(c, points[i]);
+        let added = pg_exec(c);
+        if !worked(&quot;insert&quot;, c, added) { pg::free(c); return 0; }
+        print(&quot;inserted &quot;, names[i], &quot;: &quot;, pg::command_tag(c));
+    }
+
+    pg::sql(c, &quot;SELECT player, points, rank() OVER (ORDER BY points DESC) FROM scores ORDER BY points DESC LIMIT $1&quot;);
+    pg::bind_i64(c, 10);
+    let found = pg_exec(c);
+    if !worked(&quot;select&quot;, c, found) { pg::free(c); return 0; }
+    for r in pg::rows(c) {
+        let p, ok = pg::get_i64(c, r, 1);
+        print(pg::text(c, r, 2), &quot;. &quot;, pg::text(c, r, 0), &quot; &quot;, p);
+    }
+
+    let shown = pg::rows(c);
+    pg::sql(c, &quot;DROP TABLE scores&quot;);
+    pg_simple(c);
+    pg_close(c);
+    pg::free(c);
+    return shown;
+}
+
+root struct Tasks {
+    boards: aukio::Cell&lt;leaderboard&gt;[&gt;..] = [],
+}
+var tasks: Tasks = Tasks { .. };</code></pre></div>
+  <p>The connection is a handle that fits in a coroutine frame. Configure it with <code>pg::server</code> and <code>pg::login</code>, set the statement with <code>pg::sql</code>, bind values in order with <code>pg::bind_*</code>, and run it with <code>pg_exec</code>. Reading results is plain calls into the connection's own storage. <a href="../assets/leaderboard-main.goose" download>leaderboard-main.goose</a> is <code>examples/leaderboard/main.goose</code>:</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>leaderboard-main.goose</strong><button type="button" class="copy" data-copy aria-label="Copy leaderboard-main.goose" hidden></button></div><pre tabindex="0"><code>// main.goose
+import aukio from &quot;github.com/nicodes/aukio@v0.2.0&quot;;
+import aukio_postgres from &quot;../..&quot;;
+import platform.aukio;                           // generated by setup: the OS backend
+import tasks;                                    // the app&#x27;s coroutine and task table
+import os;
+
+fn main() {
+    var host: u8[&gt;..] = [];
+    var port: u8[&gt;..] = [];
+    if !(env(&quot;PGHOST&quot;, host) &amp;&amp; env(&quot;PGPORT&quot;, port)) {
+        print(&quot;set PGHOST and PGPORT to a PostgreSQL server, for example 127.0.0.1 and 5432&quot;);
+        return;
+    }
+    var text: u8[&gt;..] = [];
+    text.append(host[..]);
+    text.push(&#x27;:&#x27;);
+    text.append(port[..]);
+    let a = aukio::parse_addr(text[..]);
+    let h = aukio::spawn(tasks, leaderboard { a.addr });
+    aukio::run(tasks);
+    print(&quot;the leaderboard had &quot;, aukio::take_result(tasks.boards, h), &quot; rows&quot;);
+}</code></pre></div>
+  <p>With a server running on <code>127.0.0.1:5432</code>:</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>PGHOST=127.0.0.1 PGPORT=5432 mise exec -- goose run examples/leaderboard/main.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption></figure>
+  <p>The program prints:</p>
+  <figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>mise exec -- goose run examples/leaderboard/main.goose</code><button type="button" class="copy" data-copy aria-label="Copy command" hidden></button></figcaption><pre>connected to PostgreSQL 17
+inserted ada: INSERT 0 1
+inserted linus: INSERT 0 1
+inserted grace: INSERT 0 1
+1. grace 210
+2. ada 120
+3. linus 95
+the leaderboard had 3 rows</pre></figure>
+</section>
+<section>
+  <h2 id="project">Use it in your own program</h2>
+  <p>Import both packages by tag, compile with the Goose commit in <code>goose.pin</code>, and generate Aukio's platform file for your program (see <a href="https://nicodes.github.io/aukio/start/#project">Aukio's quickstart</a>).</p>
+  <div class="listing"><div class="listing-bar"><strong><span class="file-icon" aria-hidden="true"></span>main.goose</strong><button type="button" class="copy" data-copy aria-label="Copy imports" hidden></button></div><pre tabindex="0"><code>import aukio from "github.com/nicodes/aukio@v0.2.0";
+import aukio_postgres from "github.com/nicodes/aukio-postgres@v0.1.0";
+import platform.aukio;   // generated by Aukio's gen_platform
+import tasks;            // your coroutines and task table</code></pre></div>
+</section>
+
+  </article>
+</div>
+  </main>
+</body>
+</html>

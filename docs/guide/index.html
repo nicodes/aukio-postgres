@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Guides · aukio-postgres">
+  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+
+  <title>Guides · aukio-postgres</title>
+  <link rel="canonical" href="https://nicodes.github.io/aukio-postgres/guide/">
+
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="aukio-postgres home"><span class="brand-icon" aria-hidden="true">a</span>aukio-postgres</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guide/" aria-current="page">Guides</a><a href="../api/">API</a><a href="../commands/">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Connecting and querying</summary><div class="on-page-subsections" role="group" aria-label="Connecting and querying topics"><a href="#basics">Connections are handles</a>
+<a href="#connect">Connecting</a>
+<a href="#simple">Scripts and the simple protocol</a>
+<a href="#extended">Typed parameters</a>
+<a href="#results">Reading results</a>
+<a href="#limits">Limits</a></div></details>
+      <details open><summary>Errors and transactions</summary><div class="on-page-subsections" role="group" aria-label="Errors and transactions topics"><a href="#errors">Server errors</a>
+<a href="#transactions">Transactions</a>
+<a href="#unexpected">An unexpected server</a></div></details>
+      <details open><summary>Deadlines and cancellation</summary><div class="on-page-subsections" role="group" aria-label="Deadlines and cancellation topics"><a href="#deadlines">Giving up on a query</a></div></details>
+      <details open><summary>The pool</summary><div class="on-page-subsections" role="group" aria-label="The pool topics"><a href="#pooling">Sharing connections</a></div></details>
+      <details open><summary>Testing your code</summary><div class="on-page-subsections" role="group" aria-label="Testing your code topics"><a href="#testing">Simulation and integration</a></div></details>
+      <details open><summary>Things to know</summary><div class="on-page-subsections" role="group" aria-label="Things to know topics"><a href="#notes">Limitations in 0.1</a></div></details>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Guides</h1>
+<style>
+/* Aukio site-local styles. The shared theme files stay untouched. */
+.article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
+.article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+.article th { color: var(--text); background: var(--raised); font-weight: 650; }
+.article td { color: var(--muted); background: var(--panel); }
+.article td code, .article th code, .article li code, .article dd code, .article dt code {
+  color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em;
+}
+.article .table-scroll { overflow-x: auto; }
+.article ul, .article ol { color: var(--muted); max-width: 75ch; padding-left: 1.3rem; }
+.article li + li { margin-top: .35rem; }
+.article h3 { margin-top: 1.8rem; margin-bottom: .75rem; font-size: clamp(1.3rem, 2vw, 1.65rem); letter-spacing: -.025em; }
+.article section > h3:first-of-type { margin-top: 1.4rem; }
+.article dl { max-width: 75ch; }
+.article dt { margin-top: .85rem; color: var(--text); font-weight: 650; }
+.article dd { margin: .2rem 0 0; color: var(--muted); }
+.article .api-map { max-width: none; }
+.article .api-map dt { margin-top: 0; }
+.article .api-map dd a { color: inherit; }
+.api-entry { margin: 1rem 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); overflow: hidden; scroll-margin-top: 6rem; }
+.api-entry:target { border-color: var(--mint); }
+.api-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .55rem .9rem; background: var(--raised); font: 650 .95rem/1.4 var(--mono); }
+.api-head a:not(.api-source) { color: var(--text); text-decoration: none; }
+.api-kind { color: var(--lavender); font-weight: 500; }
+.api-source { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.api-entry pre { overflow-x: auto; padding: .8rem .9rem; font: .88rem/1.6 var(--mono); border-bottom: 1px solid var(--line); }
+.api-entry p { padding: .75rem .9rem; max-width: none; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin: 1.1rem 0; }
+.sound { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+.sound strong { display: block; color: var(--text); margin-bottom: .1rem; }
+.sound span { display: block; color: var(--muted); font-size: .88rem; margin-bottom: .55rem; }
+.sound audio { width: 100%; height: 2.4rem; }
+.home-body { padding-block: 1rem 4rem; }
+.home-body > section + section { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--line); }
+.home-body h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; }
+.home-body p { max-width: 75ch; color: var(--muted); }
+.home-body p + p { margin-top: .85rem; }
+.home-body p code, .home-body dd code { color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em; }
+</style>
+<section>
+  <h2 id="basics">Connecting and querying</h2>
+  <h3 id="handles">Connections are handles</h3>
+  <p><code>pg::connection()</code> takes a free slot from a fixed array and returns a <code>pg::Conn</code>, a small value you can pass to any coroutine. All state lives in the slot: the receive and send buffers, the statement text, the bound parameters and the last result. Nothing allocates while a query runs. <code>pg::free</code> gives the slot back. A handle that was freed, or never made, stops the program with a message when you use it (<code>a closed or empty connection was used</code>) instead of reaching another connection.</p>
+  <h3 id="connect">Connecting</h3>
+  <p>Set the server with <code>pg::server(c, aukio::localhost_v4(5432))</code> or <code>aukio::parse_addr("10.0.0.7:5432")</code> and the login with <code>pg::login(c, user, database, password)</code>, then run <code>pg_connect(c)</code>. It opens the socket, sends the startup message and answers the server's password request: trust, cleartext, md5 or SCRAM-SHA-256. It returns a <code>pg::Status</code>. <code>pg::application</code> sets the name shown in <code>pg_stat_activity</code>. Names are limited to 63 bytes and the password to 127.</p>
+  <p>The status says what went wrong: <code>Ok</code>, <code>Server</code> (an ErrorResponse; read it with <code>pg::error_sqlstate</code> and <code>pg::error_message</code>), <code>Io</code> (the network failed; <code>pg::io_error</code> has the reason), <code>Protocol</code> (the server broke the protocol), <code>Auth</code> (the login could not be completed, for example a method that is not supported or a server that failed SCRAM verification), <code>TooLarge</code> (a message or result exceeded a fixed buffer), <code>Closed</code> (the server hung up), <code>Cancelled</code>, <code>TimedOut</code> and <code>Misuse</code> (the call does not fit the connection's state, such as a query before connecting).</p>
+  <h3 id="simple">Scripts and the simple protocol</h3>
+  <p><code>pg::sql(c, text)</code> sets the statement, up to 4096 bytes. <code>pg_simple(c)</code> sends it as a simple query, so it may hold several statements separated by semicolons, which is how to run a migration script. There are no parameters. The result of the last statement is kept, and <code>pg::command_tag</code> returns its tag, such as <code>CREATE INDEX</code>.</p>
+  <h3 id="extended">Typed parameters</h3>
+  <p><code>pg_exec(c)</code> runs the statement through the extended protocol with the values you bound: <code>pg::bind_text</code>, <code>bind_i64</code>, <code>bind_i32</code>, <code>bind_bool</code>, <code>bind_f64</code>, <code>bind_bytes</code> and <code>bind_null</code>, in the order of <code>$1</code>, <code>$2</code>, and so on, and <code>pg::bind_typed</code> for any other type as text with its OID. Values travel as parameters, never inside the SQL, so quotes and backslashes need no escaping. At most 32 parameters of 8192 bytes in all. The bound values are used by one <code>pg_exec</code> and then forgotten, so bind them again for the next run; <code>pg::clear_params</code> drops them early.</p>
+  <h3 id="results">Reading results</h3>
+  <p>After <code>Ok</code>, <code>pg::rows</code> and <code>pg::columns</code> give the shape, <code>pg::column_name</code> and <code>pg::column_index</code> the names and <code>pg::column_type</code> the type OID. <code>pg::text(c, row, col)</code> returns a cell as text. <code>pg::get_i64</code>, <code>get_f64</code> and <code>get_bool</code> return the value and whether the cell was a valid, non-NULL value of that type, and <code>pg::get_bytes</code> appends a <code>bytea</code> cell to a buffer you own. <code>pg::is_null</code> tells NULL from an empty string. Reading a row or column outside the result stops the program with a message. <code>pg::rows_affected</code> reads the count from the tag of an INSERT, UPDATE or DELETE.</p>
+  <h3 id="limits">Limits</h3>
+  <p>Everything is fixed in size, so the limits are the contract: a result holds up to 64 columns, 4096 cells and 65,536 bytes of cell data; a column name is limited to 1024 bytes, and a single server message to 32,768 bytes. A result that does not fit is kept up to the limit, <code>pg::truncated</code> says so, the rest is read and discarded, the connection stays usable and the status is <code>TooLarge</code>. A single message bigger than the receive buffer cannot be skipped safely, so the connection is closed. Page with <code>LIMIT</code> and <code>OFFSET</code>, or a keyset, when a table is bigger than that.</p>
+</section>
+<section>
+  <h2 id="errors">Errors and transactions</h2>
+  <h3 id="server-errors">Server errors</h3>
+  <p>When a statement fails, the status is <code>Server</code> and the connection stays open. <code>pg::error_sqlstate</code> returns the five-character code (<code>23505</code> is a unique violation, <code>42P01</code> a missing table, <code>28P01</code> a failed password), <code>pg::error_message</code> and <code>pg::error_detail</code> the text, <code>pg::error_constraint</code> the constraint name, and <code>pg::error_field</code> any other field by its protocol code. <code>pg::last_notice</code> and <code>pg::notice_count</code> report NOTICE messages from the last operation, such as <code>RAISE NOTICE</code>.</p>
+  <h3 id="transactions">Transactions</h3>
+  <p><code>pg_begin</code>, <code>pg_commit</code> and <code>pg_rollback</code> wrap the statements between them. <code>pg::transaction_status(c)</code> returns <code>I</code> (idle), <code>T</code> (in a transaction) or <code>E</code> (a statement failed and the block is aborted). In the <code>E</code> state every statement fails with SQLSTATE <code>25P02</code> until you roll back; committing an aborted block makes the server roll it back, and the command tag says <code>ROLLBACK</code>.</p>
+  <h3 id="unexpected">An unexpected server</h3>
+  <p>The client treats the server as untrusted input. A message that is not allowed in the current state, a length that does not fit, a row with the wrong number of columns, a copy request or a second ReadyForQuery that nobody asked for ends the operation with <code>Protocol</code> and closes the connection. SCRAM refuses a proof that does not verify, a nonce that does not extend the client's, and an iteration count above one million.</p>
+</section>
+<section>
+  <h2 id="deadlines">Deadlines and cancellation</h2>
+  <h3 id="deadline">Giving up on a query</h3>
+  <p><code>pg_exec_within(c, 500)</code> and <code>pg_simple_within(c, 500)</code> give up after that many milliseconds of runtime clock. The status is <code>TimedOut</code>. The client then sends a cancel request on a second connection, using the process id and key the server gave at login, so the server stops the statement instead of finishing work nobody wants, and closes the connection, since its place in the message stream is unknown. Call <code>pg_connect</code> again on the same handle to continue, and set the statement again. <code>pg_cancel</code> sends the cancel request alone, for use from another task. The deadline itself is Aukio's <code>aukio_timeout</code>, so you may also wrap any operation yourself.</p>
+</section>
+<section>
+  <h2 id="pooling">The pool</h2>
+  <h3 id="pool">Sharing connections</h3>
+  <p><code>pg::pool(size, addr, user, database, password)</code> reserves that many consecutive slots. A task takes one with <code>pg_acquire(pool)</code>, which connects it if needed and waits when all are lent, and returns a <code>pg::Acquired</code> with a status and the handle. When it is done it calls <code>pg::release(c)</code>. A connection released in the middle of a transaction, or one that failed, is closed and reconnects on the next acquire, so one task's state never leaks into the next. <code>pg_pool_close</code> says goodbye on every idle connection when the work is over, and <code>pg::pool_discard</code> gives the slots back. Acquiring is first come, first served.</p>
+</section>
+<section>
+  <h2 id="testing">Testing your code</h2>
+  <h3 id="sim">Simulation and integration</h3>
+  <p>The repository's own tests are the model. A scripted server in <code>tests/sim</code> runs inside Aukio's simulation backend, which has a virtual clock, in-memory streams and fault injection, so a test of a retry loop or a timeout is deterministic and takes no real time. Pick the backend with <code>aukio_testing::use_sim(seed)</code> and listen with <code>aukio::tcp_listen</code>: the client cannot tell the difference. For the real thing, <code>mise run test:integration</code> starts a disposable PostgreSQL from the official image and runs the client against it.</p>
+</section>
+<section>
+  <h2 id="notes">Things to know</h2>
+  <h3 id="limitations">Limitations in 0.1</h3>
+  <ul>
+    <li>There is no TLS in 0.1. Do not send passwords over an untrusted network.</li>
+    <li>SCRAM uses no channel binding, and the client accepts only SCRAM-SHA-256, md5 and cleartext (and trust).</li>
+    <li>Results come back in text format. Binary format and COPY are not supported; a server that asks for COPY ends the operation with <code>Protocol</code>.</li>
+    <li>The connection array and its buffers are global, so they live as long as the program and need no allocator.</li>
+  </ul>
+</section>
+
+  </article>
+</div>
+  </main>
+</body>
+</html>

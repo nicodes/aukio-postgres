@@ -15,7 +15,8 @@ let SQL_BYTES: i64 = 4096;
 // The size of the send buffer: enough for the biggest extended-protocol exchange `SQL_BYTES` and `PARAM_BYTES` allow.
 let TX_BYTES: i64 = 16384;
 // The longest user name, database name, application name and password the login stores.
-let NAME_LIMIT:     i64 = 63;
+let NAME_LIMIT: i64 = 63;
+// The longest password `pg::login` accepts, in bytes.
 let PASSWORD_LIMIT: i64 = 127;
 // The longest error or notice message kept (longer ones are cut).
 let ERROR_BYTES: i64 = 1024;
@@ -52,13 +53,19 @@ enum Status {
 }
 
 // The states of a slot.
-let SLOT_FREE:         u8 = 0;
+let SLOT_FREE: u8 = 0;
+// Slot state: allocated, not connected.
 let SLOT_DISCONNECTED: u8 = 1;
-let SLOT_CONNECTING:   u8 = 2;
-let SLOT_IDLE:         u8 = 3;
-let SLOT_BUSY:         u8 = 4;
-let SLOT_BROKEN:       u8 = 5;
+// Slot state: logging in.
+let SLOT_CONNECTING: u8 = 2;
+// Slot state: connected and waiting for a statement.
+let SLOT_IDLE: u8 = 3;
+// Slot state: an operation is in flight.
+let SLOT_BUSY: u8 = 4;
+// Slot state: the connection failed and must be closed.
+let SLOT_BROKEN: u8 = 5;
 
+// Everything one connection owns: socket, buffers, statement, parameters and the last result. The global `slots` array holds them; a `Conn` indexes it.
 struct Slot {
     generation: i64,
     state:      u8,

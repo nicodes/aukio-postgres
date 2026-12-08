@@ -1,0 +1,15 @@
+ok sha256 empty
+ok sha256 abc
+ok sha256 two blocks
+ok sha256 million a
+ok md5 empty
+ok md5 abc
+ok md5 digest
+ok md5 80 digits
+ok md5 password
+ok hmac rfc4231 1
+ok hmac rfc4231 2
+ok hmac rfc4231 6
+ok pbkdf2 1
+ok pbkdf2 80000
+ok pbkdf2 4096

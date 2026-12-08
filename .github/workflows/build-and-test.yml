@@ -1,0 +1,66 @@
+name: Build and test
+
+run-name: "${{ case(github.event.pull_request.draft == true, format('Draft PR #{0} · ', github.event.pull_request.number), '') }}${{ github.event.pull_request.title || github.event.head_commit.message || github.ref_name }}"
+on:
+  # Pull request updates run the cheap Linux checks. The full five-runner matrix runs on main, on request for a pull
+  # request (the `full-ci` label, which keeps it running on every update) and by hand; it must be green on the
+  # head before a merge.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-and-test-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_LOCKED: "true"
+
+jobs:
+  quick:
+    if: "${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true && !contains(github.event.pull_request.labels.*.name, 'full-ci') }}"
+    name: "Quick checks (linux-x64)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PG_NATIVE: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - run: mise run test:lint
+      - run: mise run test:unit
+      - run: mise run test:fuzz
+
+  full:
+    if: "${{ github.event_name != 'pull_request' || (github.event.pull_request.draft != true && contains(github.event.pull_request.labels.*.name, 'full-ci')) }}"
+    name: "aukio-postgres (${{ matrix.platform }})"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+          - runner: macos-15
+            platform: macos-arm64
+          - runner: macos-15-intel
+            platform: macos-x64
+          - runner: windows-2025
+            platform: windows-x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - run: mise run build
+      - run: mise run test

@@ -1,0 +1,89 @@
+ok startup
+ok startup size
+ok startup size without optional names
+ok query
+ok password
+ok sync and terminate
+ok cancel request
+ok sasl initial
+ok describe and execute
+ok add i64
+ok add text
+ok add null
+ok add bool
+ok parse
+ok bind
+ok extended size
+ok bind values
+ok parameter limit
+ok parameter count after limit
+ok fits once
+ok fits twice
+ok refuses over the byte limit
+ok count after refusal
+ok ready is complete
+ok five bytes of six are incomplete
+ok three bytes are incomplete
+ok small limit
+ok short length is invalid
+ok negative length is invalid
+ok huge length is too large
+ok columns decode
+ok column count
+ok column 0
+ok column 1
+ok column index
+ok missing column
+ok type oid
+ok row 1
+ok row 2
+ok rows
+ok cell_i64
+ok text
+ok null
+ok null is not an integer
+ok truncated row is malformed
+ok wrong column count is malformed
+ok rows unchanged by bad rows
+ok short description is malformed
+ok wide description
+ok rows stored before full
+ok full is reported
+ok parse_i64 max
+ok parse_i64 min
+ok parse_i64 overflow
+ok parse_i64 junk
+ok parse_f64
+ok parse_f64 exponent
+ok parse_f64 infinity
+ok parse_bool
+ok hex bytes
+ok hex bytes value
+ok hex bytes rejects text
+ok tag rows insert
+ok tag rows update
+ok tag without rows
+ok error body valid
+ok sqlstate
+ok message
+ok absent hint
+ok cut error body is invalid
+ok md5 request
+ok sasl request
+ok sasl offers scram
+ok sasl does not offer other
+ok short md5 request is malformed
+ok backend key
+ok ready status
+ok scram continue
+ok scram client final
+ok scram server signature
+ok scram rejects a wrong signature
+ok scram rejects an error
+ok nonce must extend ours
+ok nonce must be longer than ours
+ok iterations are capped
+ok zero iterations are refused
+ok bad salt is refused
+ok missing field is refused
+ok scram first message

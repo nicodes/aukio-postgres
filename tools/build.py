@@ -7,7 +7,7 @@ import shutil
 import sys
 
 from common import ARTIFACTS, EXE, ROOT, goose_binary, run
-from run_tests import FUZZ, UNIT
+from run_tests import FUZZ, HOSTILE, SIM, UNIT
 
 OUTPUT = ARTIFACTS / "build"
 
@@ -15,7 +15,7 @@ OUTPUT = ARTIFACTS / "build"
 def main():
     goose = goose_binary()
     shutil.rmtree(OUTPUT, ignore_errors=True)
-    programs = UNIT + FUZZ
+    programs = UNIT + FUZZ + SIM + HOSTILE
     for mode, flags in (("release", []), ("debug", ["--debug"])):
         (OUTPUT / mode).mkdir(parents=True)
         for program, arguments, expected in programs:

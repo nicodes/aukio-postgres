@@ -1,6 +1,8 @@
 """Run the Goose test programs and compare their output with tests/expected/*.out.
 
     python tools/run_tests.py unit          # hash, codec and protocol programs
+    python tools/run_tests.py sim           # the client against a scripted backend on Aukio's simulation backend
+    python tools/run_tests.py security      # a hostile server, and handles that are misused
     python tools/run_tests.py fuzz          # the message decoder fuzzer
     python tools/run_tests.py check         # type-check every program
 
@@ -29,8 +31,20 @@ UNIT = [
 FUZZ = [
     ("tests/fuzz/decoder.goose", [], "fuzz_decoder.out"),
 ]
+SIM = [
+    ("tests/sim/main.goose", [], "sim_client.out"),
+]
+HOSTILE = [
+    ("tests/sim/hostile.goose", [], "sim_hostile.out"),
+]
+# (program, text the abort must print)
+ABORTS = [
+    ("tests/security/stale_connection.goose", "a closed or empty connection was used"),
+    ("tests/security/cell_outside_result.goose", "a row or column outside the result was used"),
+    ("tests/security/foreign_release.goose", "does not belong to a pool"),
+]
 # Every program that `goose check` type-checks.
-CHECKED = [program for program, _, _ in UNIT + FUZZ]
+CHECKED = [program for program, _, _ in UNIT + FUZZ + SIM + HOSTILE] + [program for program, _ in ABORTS]
 
 
 def execute(command, **kwargs):
@@ -76,6 +90,20 @@ def fuzz():
     run_programs(FUZZ)
 
 
+def sim():
+    run_programs(SIM)
+
+
+def security():
+    run_programs(HOSTILE)
+    goose = goose_binary()
+    for program, text in ABORTS:
+        done = execute([goose, "run", "--debug", program])
+        if done.returncode == 0 or text not in done.stdout + done.stderr:
+            raise AssertionError(f"{program} should abort with {text!r}\n{done.stdout}{done.stderr}")
+        print(f"ok {program} aborts")
+
+
 def check():
     """`goose check` every program (draft 36: the package entry is not checked, the programs that import it are)."""
     goose = goose_binary()
@@ -87,7 +115,7 @@ def check():
 
 
 def main(argv):
-    groups = {"unit": [unit], "fuzz": [fuzz], "check": [check]}
+    groups = {"unit": [unit], "fuzz": [fuzz], "sim": [sim], "security": [security], "check": [check]}
     if len(argv) != 2 or argv[1] not in groups:
         raise SystemExit(__doc__)
     for step in groups[argv[1]]:

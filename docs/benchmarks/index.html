@@ -76,38 +76,38 @@
 </style>
 <section>
   <h2 id="method">Method</h2>
-  <p>aukio-postgres is compared with tokio-postgres 0.7.19 (Tokio <code>current_thread</code> with a <code>LocalSet</code>, one thread, the same single-threaded shape as Aukio) against the same PostgreSQL 17 server in a container, over loopback. The client runs pinned to one CPU and the server to four others. Both sides run the same statements: <code>SELECT 1</code> in the simple protocol, an <code>INSERT</code>-shaped statement with eight typed parameters, the same statement prepared, a 1000-row result read as text, and a pool of four connections shared by sixteen tasks. Runs of the two programs are interleaved and each number is the median of at least seven runs; the spread between the smallest and largest run is in the notes, and it is wide on a shared machine.</p>
-  <p>Build flags are matched: Goose's C is compiled with <code>-march=x86-64</code> (the baseline) and the Rust reference with its default flags, so neither side may use AVX or SHA instructions it would not have on a generic server. A second set with <code>-march=native</code> is kept in the notes; no verdict below changes between the two except where it says so. Nothing here dispatches on CPU features at run time: Goose has no feature detection, while the reference's <code>sha2</code> crate does (the login row says so).</p>
+  <p>aukio-postgres is compared with tokio-postgres 0.7.19 (Tokio <code>current_thread</code> with a <code>LocalSet</code>, one thread, the same single-threaded shape as Aukio) against the same PostgreSQL 17 server in a container, over loopback, with every login asking for a SCRAM password. The client runs pinned to one CPU and the server to four others. Both sides run the same statements: <code>SELECT 1</code> in the simple protocol, a statement with eight typed parameters, the same statement prepared, a 1000-row result read as text, and a pool of four connections shared by sixteen tasks. Runs of the programs are interleaved and each number is the median of seven runs.</p>
+  <p>The build is generic on both sides: Goose's C is compiled for the baseline x86-64 target (<code>-mcpu=baseline</code> with Zig, <code>-march=x86-64</code> with gcc or clang) and the reference with the default Rust target and an empty <code>RUSTFLAGS</code>, so neither side may use AVX or SHA instructions that a generic server would not have. The flags are recorded under <code>build</code> in the results file that <code>bench/run.py</code> writes; <code>--build native</code> writes a second file with the compiler defaults, and no verdict below differs between the two. Nothing dispatches on CPU features at run time in this client: Goose has no feature detection, while the reference's <code>sha2</code> crate does, which matters for the first-login row.</p>
 </section>
 <section>
   <h2 id="results">Results against tokio-postgres</h2>
-  <p>Measured on 2026-12-09 on the code that became v0.3.0. Ahead and parity mean within a few percent or better; the spread of a single run is larger than a few percent on this machine, so a difference under about 5 percent is parity.</p>
+  <p>Measured on 2026-12-09 on the code of v0.3.0 (plus the Aukio v0.3.0 import change). A difference under about 5 percent is parity: it is smaller than the spread between runs.</p>
   <div class="table-scroll"><table>
     <thead><tr><th>Metric</th><th>0.2.0</th><th>0.3.0</th><th>tokio-postgres</th><th>Verdict</th></tr></thead>
     <tbody>
-      <tr><td>Memory of one connection that dropped its result (KB)</td><td>208</td><td>32</td><td>36.6</td><td>ahead</td></tr>
-      <tr><td>Memory of 50 connections, per connection (KB)</td><td>208</td><td>24.7</td><td>26.9</td><td>ahead</td></tr>
-      <tr><td>Memory of a connection that keeps a 60 KB result (KB)</td><td>208</td><td>72 to 109</td><td>36</td><td>behind: the result is kept as received plus a cell table; <code>pg::result_free</code> drops it</td></tr>
-      <tr><td><code>SELECT 1</code>, simple protocol (us)</td><td>214</td><td>221</td><td>238</td><td>parity to ahead</td></tr>
-      <tr><td>Eight typed parameters (us)</td><td>239</td><td>249</td><td>559</td><td>ahead (the reference's per-call cost here was not investigated)</td></tr>
-      <tr><td>Prepared statement (us)</td><td>212</td><td>215</td><td>223</td><td>parity</td></tr>
-      <tr><td>Decode a 1000-row result (rows/s)</td><td>0.78M</td><td>0.82M</td><td>0.97M</td><td>behind by about 15 percent: tokio-postgres keeps cell ranges into the read buffer, this client validates and copies each row</td></tr>
-      <tr><td>Decode and read every cell (rows/s)</td><td>0.79M</td><td>0.76M</td><td>0.92M</td><td>behind by about 18 percent, same reason</td></tr>
-      <tr><td>Contended pool, 16 tasks on 4 connections (q/s)</td><td>12.5k</td><td>14.2k</td><td>14.8k</td><td>parity</td></tr>
-      <tr><td>Request-handler pool: mean acquire wait (us)</td><td>134</td><td>160</td><td>348</td><td>ahead (a quiet machine: 10 us against 280 us)</td></tr>
-      <tr><td>Same, longest wait (us)</td><td>11,500</td><td>2,350</td><td>1,800</td><td>behind on a loaded machine, ahead on a quiet one (560 us against 1,200 us)</td></tr>
-      <tr><td>Connect and SCRAM login, same server and role again (ms)</td><td>9.7</td><td>7.2</td><td>7.5</td><td>ahead (the salted password is cached)</td></tr>
-      <tr><td>First SCRAM login of a process (ms)</td><td>9.7</td><td>not measured at baseline flags</td><td>7.5</td><td>behind by about 0.65 ms (native build, quiet machine): PBKDF2 with portable SHA-256 against the reference's runtime-dispatched SHA extensions</td></tr>
+      <tr><td>Memory of one connection that dropped its result (KB)</td><td>209</td><td>33.6</td><td>38.6</td><td>ahead</td></tr>
+      <tr><td>Memory of a connection that keeps a 60 KB result (KB)</td><td>209</td><td>111</td><td>38.6</td><td>behind: the result is kept as received plus a cell table; <code>pg::result_free</code> drops it</td></tr>
+      <tr><td><code>SELECT 1</code>, simple protocol (us)</td><td>151</td><td>161</td><td>171</td><td>ahead by 6 percent, within noise of parity; unchanged from 0.2.0</td></tr>
+      <tr><td>Eight typed parameters (us)</td><td>159</td><td>180</td><td>381</td><td>ahead (the reference's per-call cost here was not investigated)</td></tr>
+      <tr><td>Prepared statement (us)</td><td>133</td><td>153</td><td>163</td><td>parity to ahead</td></tr>
+      <tr><td>Decode a 1000-row result (rows/s)</td><td>1.27M</td><td>1.27M</td><td>1.54M</td><td>behind by about 17 percent: tokio-postgres keeps cell ranges into the read buffer, this client validates and copies each row</td></tr>
+      <tr><td>Decode and read every cell (rows/s)</td><td>1.18M</td><td>1.17M</td><td>1.45M</td><td>behind by about 19 percent, same reason</td></tr>
+      <tr><td>Contended pool, 16 tasks on 4 connections (q/s)</td><td>n/a</td><td>24.6k</td><td>24.2k</td><td>parity</td></tr>
+      <tr><td>Request-handler pool: mean acquire wait (us)</td><td>13 to 26 (not fair)</td><td>9.3</td><td>268</td><td>ahead</td></tr>
+      <tr><td>Same, 99th percentile (us)</td><td>n/a</td><td>249</td><td>874</td><td>ahead</td></tr>
+      <tr><td>Same, longest wait (us)</td><td>1,000 to 7,500</td><td>519</td><td>1,232</td><td>ahead (the 0.2.0 pool was not fair)</td></tr>
+      <tr><td>Connect and SCRAM login, same server and role again (ms)</td><td>4.4</td><td>2.4</td><td>3.6</td><td>ahead (the salted password is cached)</td></tr>
+      <tr><td>First SCRAM login of a process (ms)</td><td>4.4</td><td>4.2</td><td>3.6</td><td>behind by about 0.6 ms: PBKDF2 with portable SHA-256 against the reference's runtime-dispatched SHA extensions</td></tr>
     </tbody>
   </table></div>
-  <p>The absolute times above come from a busier moment of the machine than the numbers in the pull requests (login 4.6 ms against 7.2 ms), so read the columns against each other, not against other pages. Binary result format was measured and does not close the decode gap: requesting every column in binary moved the decode rate from 1.661M to 1.679M rows/s, inside the spread.</p>
+  <p>The 0.2.0 column was measured in a separate interleaved run, so compare its numbers with each other and with that run's reference, not exactly with the 0.3.0 column. Binary result format was measured and does not close the decode gap: requesting every column in binary moved the decode rate from 1.661M to 1.679M rows/s on an earlier run, inside the spread.</p>
 </section>
 <section>
   <h2 id="rerun">Run it yourself</h2>
-  <p>The benchmark program is <code>bench/main.goose</code> and the driver is <code>bench/compare.py</code>. Start a PostgreSQL server, set <code>PGHOST</code> and <code>PGPORT</code>, build the program, and run the modes with the binaries you want to compare, interleaved:</p>
-  <pre>goose build bench/main.goose -o bench-new
-BENCH_CPU=5 REPS=9 python3 bench/compare.py new=./bench-new -- simple:3000 exec:3000 decode:200 pool poolwait memory</pre>
-  <p>The Rust twin used for the reference columns is kept with the project notes. Pin the client and the server to different CPUs, and compare runs of the same moment: a number from another machine or another hour is not comparable.</p>
+  <p>The benchmark program is <code>bench/main.goose</code>, the driver is <code>bench/run.py</code> and it calls <code>bench/compare.py</code>:</p>
+  <pre>RUSTFLAGS= cargo build --release        # the reference, in its own checkout
+python3 bench/run.py --ref target/release/pgref --client-cpu 10 --server-cpus 12-15 --out bench-results.json</pre>
+  <p><code>bench/run.py</code> builds the program with generic code generation, starts a disposable PostgreSQL pinned to the server CPUs, runs <code>bench/compare.py</code> interleaved against the reference and writes the medians, the spread and the build flags to the results file. <code>--build native</code> repeats it with the compiler defaults, and <code>--extra name=binary</code> adds an older release to the same run. The modes are in <code>bench/main.goose</code>. The reference is a small Rust program with the same modes; compare runs of the same moment, because a number from another machine or hour is not comparable.</p>
 </section>
 
   </article>

@@ -160,7 +160,7 @@ fn add_bytes(p: Params&, bytes: const u8[:]) -> bool {
 
 // The size in bytes of the Parse, Bind, Describe, Execute and Sync messages for `sql` and `p`, so a caller with a limited
 // buffer can check them before encoding.
-fn extended_size(sql: const u8[:], p: Params) -> i64 {
+fn extended_size(sql: const u8[:], p: const Params&) -> i64 {
     // Parse: kind, length, name, sql, count, oids. Bind: kind, length, portal, statement, format count (one code),
     // parameter count, values, result format count (one code). Describe, Execute and Sync.
     var n = 1 + 4 + 1 + sql.len + 1 + 2 + 4 * p.count;
@@ -174,12 +174,12 @@ fn extended_size(sql: const u8[:], p: Params) -> i64 {
 }
 
 // Appends the Parse message for the unnamed statement: the SQL text and the type OID of each parameter.
-fn parse_message<B>(out: B&, sql: const u8[:], p: Params) {
+fn parse_message<B>(out: B&, sql: const u8[:], p: const Params&) {
     parse_named_message(out, "", sql, p);
 }
 
 // Appends the Parse message for the statement called `name` (empty: the unnamed statement).
-fn parse_named_message<B>(out: B&, name: const u8[:], sql: const u8[:], p: Params) {
+fn parse_named_message<B>(out: B&, name: const u8[:], sql: const u8[:], p: const Params&) {
     let at = detail_begin(out, 'P');
     detail_put_cstr(out, name);
     detail_put_cstr(out, sql);
@@ -190,12 +190,12 @@ fn parse_named_message<B>(out: B&, name: const u8[:], sql: const u8[:], p: Param
 
 // Appends the Bind message that makes the unnamed portal from the unnamed statement: all parameters in text format, all
 // results asked for in text format.
-fn bind_message<B>(out: B&, p: Params) {
+fn bind_message<B>(out: B&, p: const Params&) {
     bind_named_message(out, "", p);
 }
 
 // As `bind_message`, for the statement called `name` that an earlier Parse made.
-fn bind_named_message<B>(out: B&, name: const u8[:], p: Params) {
+fn bind_named_message<B>(out: B&, name: const u8[:], p: const Params&) {
     let at = detail_begin(out, 'B');
     detail_put_cstr(out, "");
     detail_put_cstr(out, name);

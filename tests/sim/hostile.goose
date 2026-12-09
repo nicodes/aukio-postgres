@@ -1,7 +1,7 @@
 // A hostile or broken server against the client, on the simulation backend: malformed and unexpected messages, oversized
 // messages, copy requests, unsolicited data between exchanges, and a server that is not asked for the password. The client
 // must answer each with an error status and a closed connection, never with a crash, and must not leak the password.
-import aukio from "github.com/nicodes/aukio@v0.2.0";
+import aukio from "github.com/nicodes/aukio@v0.3.0";
 import aukio_postgres from "../..";
 import platform.aukio;
 import support from "../support";

@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: b9efa19182c497e343c5195e52cb343acf1a40a6391d72b35b63dd897695c27f -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 10a88c6f4df94919016d55237f02fb9ef8e6d4df02f589e0652a1df372128028 -->
 
 # aukio-postgres
 
@@ -32,7 +32,7 @@ mise run test:integration
 Import both packages by tag, generate Aukio's platform file for your program (see [Aukio's quickstart](https://nicodes.github.io/aukio/start/#project)), and compile with the Goose commit in `goose.pin`.
 
 ```goose
-import aukio from "github.com/nicodes/aukio@v0.2.0";
+import aukio from "github.com/nicodes/aukio@v0.3.0";
 import aukio_postgres from "github.com/nicodes/aukio-postgres@v0.3.0";
 import platform.aukio;
 import tasks;

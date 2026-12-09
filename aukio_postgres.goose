@@ -5,7 +5,7 @@
 // layout anchor per non-generic coroutine (draft 2 in the project's upstream notes). Coroutines are top-level `pg_*`
 // functions because a coroutine inside a namespace generates invalid C (draft 1). An application also imports
 // Aukio's generated `platform/aukio.goose`, which picks the operating-system backend.
-import aukio from "github.com/nicodes/aukio@v0.2.0";
+import aukio from "github.com/nicodes/aukio@v0.3.0";
 import .protocol;
 import .src.client.slot;
 import .src.client.step;

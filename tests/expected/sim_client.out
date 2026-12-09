@@ -55,6 +55,33 @@ ok extended: column index
 ok extended: again
 ok extended: again first parameter
 ok extended: again parameter count
+ok prepared: first call
+ok prepared: first call sends a Parse
+ok prepared: first call parameter
+ok prepared: first call result
+ok prepared: second call
+ok prepared: second call sends no Parse
+ok prepared: second call parameter
+ok prepared: second call result
+ok prepared: other statement
+ok prepared: other statement sends a Parse
+ok prepared: other statement rows
+ok prepared: other statement again sends no Parse
+ok prepared: same text, other types
+ok prepared: other parameter types sends a Parse
+ok prepared: eviction round
+ok prepared: eviction round
+ok prepared: eviction round
+ok prepared: eviction round
+ok prepared: eviction round
+ok prepared: eviction round
+ok prepared: eviction round
+ok prepared: eviction round
+ok prepared: evicted statements were closed
+ok prepared: evicted statement works again
+ok prepared: evicted statement is parsed again
+ok prepared: syntax error
+ok prepared: failed statement is parsed again
 ok rows: select
 ok rows: count
 ok rows: name

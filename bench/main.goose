@@ -87,6 +87,18 @@ coro fn exec_bench(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event {
     let ns = clock_ns() - t0;
     report("exec_params_us", ns / 1000.0 / rounds, "us/query");
     report("exec_params_qps", rounds * 1.0e9 / ns, "q/s");
+    pg::sql(c, "SELECT $1::int8, $2::text");
+    for _ in 2000 { pg::bind_i64(c, 7); pg::bind_text(c, "hello"); pg_exec_prepared(c); }
+    let t1 = clock_ns();
+    for i in rounds {
+        pg::bind_i64(c, i);
+        pg::bind_text(c, "hello");
+        let stp = pg_exec_prepared(c);
+        assert(stp == pg::Status.Ok);
+    }
+    let ns1 = clock_ns() - t1;
+    report("exec_prepared_us", ns1 / 1000.0 / rounds, "us/query");
+    report("exec_prepared_qps", rounds * 1.0e9 / ns1, "q/s");
     pg_close(c);
     pg::free(c);
     return 1;

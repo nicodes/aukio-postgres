@@ -48,11 +48,17 @@ struct Fk {
     in_tx:        bool,
     failed_tx:    bool,
     ext_sql:      u8[..256],
+    named_sql:    u8[2048],
+    named_len:    i64[8],
+    parsed:       bool,
     bare:         u8[..128],
     server_first: u8[..256],
     sleep:        u8[1],
 }
 var fk_s: Fk[4] = [Fk { .. }; 4];
+// Parse and Close messages seen, for the prepared statement tests.
+var fk_parses: i64 = 0;
+var fk_closes: i64 = 0;
 
 fn fk_be32(id: i64, at: i64) -> i64 { return pg::get_i32(fk_s[id].rx[..], at); }
 
@@ -599,11 +605,25 @@ coro fn fk_session(id: i64, s: aukio::TcpStream) yield aukio::Waits resume aukio
             extended_sql.clear();
             for k in name_end + 1..sql_end { extended_sql.push(body[k]); }
             fk_s[id].ext_sql = extended_sql;
+            fk_s[id].parsed = true;
+            fk_parses++;
+            if name_end == 2 && body[0] == 's' && body[1] >= '0' && body[1] <= '7' {
+                let slot = (body[1] - '0') as i64;
+                fk_s[id].named_len[slot] = extended_sql.len;
+                for k in extended_sql.len { fk_s[id].named_sql[slot * 256 + k] = extended_sql[k]; }
+            }
             fk_consume(id, m);
         } else if kind == 'B' {
             // portal, statement, format codes, parameters
             var at = pg::find_zero(body, 0) + 1;
-            at = pg::find_zero(body, at) + 1;
+            let stmt_end = pg::find_zero(body, at);
+            if stmt_end == at + 2 && body[at] == 's' && body[at + 1] >= '0' && body[at + 1] <= '7' {
+                let slot = (body[at + 1] - '0') as i64;
+                extended_sql.clear();
+                for k in fk_s[id].named_len[slot] { extended_sql.push(fk_s[id].named_sql[slot * 256 + k]); }
+                fk_s[id].ext_sql = extended_sql;
+            }
+            at = stmt_end + 1;
             let formats = pg::get_i16(body, at);
             at += 2 + formats * 2;
             let count = pg::get_i16(body, at);
@@ -626,10 +646,19 @@ coro fn fk_session(id: i64, s: aukio::TcpStream) yield aukio::Waits resume aukio
                 }
             }
             fk_consume(id, m);
+        } else if kind == 'C' {
+            fk_closes++;
+            fk_consume(id, m);
         } else if kind == 'D' || kind == 'E' {
             fk_consume(id, m);
         } else if kind == 'S' {
             fk_consume(id, m);
+            // Like the real server: a statement with a syntax error (the fake knows `SELEC`) fails its Parse, so no ParseComplete.
+            if fk_s[id].parsed && !fk_s[id].failed_tx && fk_s[id].ext_sql[..] != "SELEC 1" {
+                let pc = fk_begin(id, '1');
+                fk_end_msg(id, pc);
+            }
+            fk_s[id].parsed = false;
             fk_run_sql(id, fk_s[id].ext_sql[..], true);
             fk_ready(id);
             if !fk_send(id, stream) { break; }

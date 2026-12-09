@@ -138,7 +138,12 @@ fn detail_exec_step(c: Conn, f: Frame) -> Step {
     } else if f.kind == KIND_READY {
         let t, ok = parse_ready(body);
         if !ok { step.status = Status.Protocol; } else { slots[c.index].transaction = t; step.done = true; }
-    } else if f.kind == KIND_PARSE_COMPLETE || f.kind == KIND_BIND_COMPLETE || f.kind == KIND_CLOSE_COMPLETE || f.kind == KIND_NO_DATA
+    } else if f.kind == KIND_PARSE_COMPLETE {
+        if slots[c.index].prep_pending >= 0 {
+            slots[c.index].prep_ready[slots[c.index].prep_pending] = true;
+            slots[c.index].prep_pending = -1;
+        }
+    } else if f.kind == KIND_BIND_COMPLETE || f.kind == KIND_CLOSE_COMPLETE || f.kind == KIND_NO_DATA
         || f.kind == KIND_PORTAL_SUSPENDED || f.kind == KIND_EMPTY_QUERY || f.kind == KIND_PARAMETER_DESCRIPTION {
         // Nothing to keep.
     } else if !detail_async(c, f.kind, body) {
@@ -181,5 +186,63 @@ fn detail_begin_op(c: Conn, need_sql: bool) -> Status {
     slots[c.index].skip_rows = false;
     slots[c.index].tag.clear();
     slots[c.index].tx.clear();
+    slots[c.index].prep_pending = -1;
     return Status.Ok;
+}
+
+// Two independent 64-bit hashes of a statement's SQL text and parameter types: what `pg_exec_prepared` recognises a
+// statement by. (The text itself is not kept, which would cost `SQL_BYTES` per statement and connection.)
+fn detail_statement_hashes(sql: const u8[:], p: Params) -> u64, u64 {
+    var h1: u64 = 0xcbf29ce484222325;
+    var h2: u64 = 0x9e3779b97f4a7c15;
+    for b in sql {
+        h1 = (h1 ^ b) * 0x100000001b3;
+        h2 = (h2 + b + 1) * 0x9e3779b97f4a7c15;
+        h2 ^= h2 >> 29;
+    }
+    for i in p.count {
+        let oid: u64 = p.oids[i];
+        h1 = (h1 ^ oid) * 0x100000001b3;
+        h2 = (h2 + oid + 7) * 0x9e3779b97f4a7c15;
+        h2 ^= h2 >> 29;
+    }
+    return h1, h2;
+}
+
+// The server-side name of statement entry `i`: `s0` to `s7`.
+fn detail_statement_name(i: i64) -> u8[2] {
+    return ['s', ('0' + i) as! u8];
+}
+
+// Builds the extended exchange for the loaded SQL and parameters into the send buffer, preparing the statement on the
+// server when this connection has not yet (and evicting the oldest prepared one when all `MAX_STATEMENTS` are used).
+fn detail_prepared_exchange(c: Conn) {
+    let h1, h2 = detail_statement_hashes(slots[c.index].sql[..], slots[c.index].params);
+    let n = slots[c.index].sql.len;
+    var at = -1;
+    for i in MAX_STATEMENTS {
+        if slots[c.index].prep_ready[i] && slots[c.index].prep_len[i] == n && slots[c.index].prep_hash[i] == h1 && slots[c.index].prep_check[i] == h2 {
+            at = i;
+        }
+    }
+    if at >= 0 {
+        let name = detail_statement_name(at);
+        bind_named_message(slots[c.index].tx, name[..], slots[c.index].params);
+    } else {
+        at = slots[c.index].prep_next;
+        slots[c.index].prep_next = (at + 1) % MAX_STATEMENTS;
+        let name = detail_statement_name(at);
+        if slots[c.index].prep_ready[at] { close_statement_message(slots[c.index].tx, name[..]); }
+        slots[c.index].prep_ready[at] = false;
+        slots[c.index].prep_hash[at] = h1;
+        slots[c.index].prep_check[at] = h2;
+        slots[c.index].prep_len[at] = n;
+        slots[c.index].prep_pending = at;
+        parse_named_message(slots[c.index].tx, name[..], slots[c.index].sql[..], slots[c.index].params);
+        bind_named_message(slots[c.index].tx, name[..], slots[c.index].params);
+    }
+    describe_portal_message(slots[c.index].tx);
+    execute_message(slots[c.index].tx);
+    sync_message(slots[c.index].tx);
+    params_clear(slots[c.index].params);
 }

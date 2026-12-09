@@ -111,6 +111,61 @@ coro fn queries() -> i64 yield aukio::Waits resume aukio::Event {
     check_text("extended: again first parameter", fk_param0[..], "7");
     check_int("extended: again parameter count", fk_params_seen, 2);
 
+    // Prepared statements: parsed once per connection, then only Bind and Execute; the results are the same.
+    let parses0 = fk_parses;
+    pg::sql(c, "ECHO");
+    pg::bind_i64(c, 5);
+    pg::bind_text(c, "first");
+    let pr1 = pg_exec_prepared(c);
+    check_status("prepared: first call", pr1, pg::Status.Ok);
+    check_int("prepared: first call sends a Parse", fk_parses - parses0, 1);
+    check_text("prepared: first call parameter", fk_param0[..], "5");
+    check_text("prepared: first call result", pg::text(c, 0, 1), "first");
+    pg::bind_i64(c, 6);
+    pg::bind_text(c, "second");
+    let pr2 = pg_exec_prepared(c);
+    check_status("prepared: second call", pr2, pg::Status.Ok);
+    check_int("prepared: second call sends no Parse", fk_parses - parses0, 1);
+    check_text("prepared: second call parameter", fk_param0[..], "6");
+    check_text("prepared: second call result", pg::text(c, 0, 1), "second");
+    pg::sql(c, "ROWS");
+    let pr3 = pg_exec_prepared(c);
+    check_status("prepared: other statement", pr3, pg::Status.Ok);
+    check_int("prepared: other statement sends a Parse", fk_parses - parses0, 2);
+    check_int("prepared: other statement rows", pg::rows(c), 3);
+    let pr4 = pg_exec_prepared(c);
+    check_int("prepared: other statement again sends no Parse", fk_parses - parses0, 2);
+    pg::sql(c, "ECHO");
+    pg::bind_typed(c, pg::OID_INT4, "9");
+    pg::bind_text(c, "typed");
+    let pr5 = pg_exec_prepared(c);
+    check_status("prepared: same text, other types", pr5, pg::Status.Ok);
+    check_int("prepared: other parameter types sends a Parse", fk_parses - parses0, 3);
+    // Nine more statements than the cache holds: the oldest are closed on the server and prepared again when used.
+    let closes0 = fk_closes;
+    for k in 8 {
+        pg::sql(c, "ECHO");
+        pg::bind_typed(c, (1000 + k) as! u32, "x");
+        pg::bind_text(c, "evict");
+        let pe = pg_exec_prepared(c);
+        check_status("prepared: eviction round", pe, pg::Status.Ok);
+    }
+    check("prepared: evicted statements were closed", fk_closes - closes0 >= 3);
+    let parses1 = fk_parses;
+    pg::sql(c, "ECHO");
+    pg::bind_i64(c, 5);
+    pg::bind_text(c, "first");
+    let pr6 = pg_exec_prepared(c);
+    check_status("prepared: evicted statement works again", pr6, pg::Status.Ok);
+    check_int("prepared: evicted statement is parsed again", fk_parses - parses1, 1);
+    // A failed statement is not remembered as prepared.
+    pg::sql(c, "SELEC 1");
+    let pr7 = pg_exec_prepared(c);
+    check_status("prepared: syntax error", pr7, pg::Status.Server);
+    let parses2 = fk_parses;
+    let pr8 = pg_exec_prepared(c);
+    check_int("prepared: failed statement is parsed again", fk_parses - parses2, 1);
+
     // Typed results.
     pg::sql(c, "ROWS");
     let r6 = pg_exec(c);

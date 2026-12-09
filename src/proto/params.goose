@@ -175,8 +175,13 @@ fn extended_size(sql: const u8[:], p: Params) -> i64 {
 
 // Appends the Parse message for the unnamed statement: the SQL text and the type OID of each parameter.
 fn parse_message<B>(out: B&, sql: const u8[:], p: Params) {
+    parse_named_message(out, "", sql, p);
+}
+
+// Appends the Parse message for the statement called `name` (empty: the unnamed statement).
+fn parse_named_message<B>(out: B&, name: const u8[:], sql: const u8[:], p: Params) {
     let at = detail_begin(out, 'P');
-    detail_put_cstr(out, "");
+    detail_put_cstr(out, name);
     detail_put_cstr(out, sql);
     detail_put_i16(out, p.count);
     for i in p.count { detail_put_i32(out, p.oids[i] as i64); }
@@ -186,9 +191,14 @@ fn parse_message<B>(out: B&, sql: const u8[:], p: Params) {
 // Appends the Bind message that makes the unnamed portal from the unnamed statement: all parameters in text format, all
 // results asked for in text format.
 fn bind_message<B>(out: B&, p: Params) {
+    bind_named_message(out, "", p);
+}
+
+// As `bind_message`, for the statement called `name` that an earlier Parse made.
+fn bind_named_message<B>(out: B&, name: const u8[:], p: Params) {
     let at = detail_begin(out, 'B');
     detail_put_cstr(out, "");
-    detail_put_cstr(out, "");
+    detail_put_cstr(out, name);
     detail_put_i16(out, 1);
     detail_put_i16(out, 0);
     detail_put_i16(out, p.count);

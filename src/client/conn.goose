@@ -111,6 +111,18 @@ coro fn pg_exec(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::Even
     return pg_detail_run(c);
 }
 
+// As `pg_exec`, but the statement is prepared on the server the first time this connection sees that SQL text with those
+// parameter types, and later calls send only Bind, Describe, Execute and Sync: the server skips parsing and analysis, and
+// the client sends less. Up to `MAX_STATEMENTS` statements stay prepared per connection (the oldest makes room), and a
+// pooled connection keeps them between checkouts. Use it for statements you run again and again; use `pg_exec` for one-off
+// SQL. The results and errors are exactly those of `pg_exec`.
+coro fn pg_exec_prepared(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::Event {
+    let ready = pg::detail_begin_op(c, true);
+    if ready != pg::Status.Ok { return ready; }
+    pg::detail_prepared_exchange(c);
+    return pg_detail_run(c);
+}
+
 // Runs the loaded SQL through the simple query protocol: no parameters (it is an error to have bound any), and the text
 // may hold several statements separated by semicolons, such as a migration script. When several statements return rows,
 // the last result set is the one kept; the command tag is the last statement's. Otherwise as `pg_exec`.

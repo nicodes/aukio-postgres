@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 699080b3d30cdf7e634c854f8ae923eba7db23f8a7082741c77bc7229195658e -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 0182761250a51dc728c47429140ced29d29a06ab4ecf420843c0c56146f5bf63 -->
 
 # aukio-postgres
 
@@ -33,7 +33,7 @@ Import both packages by tag, generate Aukio's platform file for your program (se
 
 ```goose
 import aukio from "github.com/nicodes/aukio@v0.2.0";
-import aukio_postgres from "github.com/nicodes/aukio-postgres@v0.1.0";
+import aukio_postgres from "github.com/nicodes/aukio-postgres@v0.2.0";
 import platform.aukio;
 import tasks;
 ```

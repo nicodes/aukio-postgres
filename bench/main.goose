@@ -124,6 +124,11 @@ coro fn decode_bench(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event 
     report("decode_rows_per_s", rounds * 1000.0 * 1.0e9 / ns, "rows/s");
     report("decode_mb_per_s", bytes * 1000.0 / ns, "MB/s");
     report("decode_query_ms", ns / 1.0e6 / rounds, "ms/query");
+    // The same query through the simple protocol (text results), as the reference's simple_query does.
+    pg::sql(c, "SELECT g::int8, (g * 7919)::text, 'row number ' || g, g::float8 / 3 FROM generate_series(1, 1000) g");
+    let ts = clock_ns();
+    for _ in rounds { let sts = pg_simple(c); assert(sts == pg::Status.Ok); }
+    report("decode_simple_rows_per_s", rounds * 1000.0 * 1.0e9 / (clock_ns() - ts), "rows/s");
     // Reading every cell as the application would.
     let t1 = clock_ns();
     for _ in rounds {

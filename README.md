@@ -1,12 +1,12 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 699080b3d30cdf7e634c854f8ae923eba7db23f8a7082741c77bc7229195658e -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: b9efa19182c497e343c5195e52cb343acf1a40a6391d72b35b63dd897695c27f -->
 
 # aukio-postgres
 
-aukio-postgres is a PostgreSQL client for Goose, written in Goose on [Aukio](https://github.com/nicodes/aukio). A task connects, runs queries with typed parameters and reads typed results with ordinary calls such as `pg_exec(c)`. Connections, buffers and results are fixed arrays your program owns, so nothing allocates while a query runs.
+aukio-postgres is a PostgreSQL client for Goose, written in Goose on [Aukio](https://github.com/nicodes/aukio). A task connects, runs queries with typed parameters and reads typed results with ordinary calls such as `pg_exec(c)`. A connection is a small slot plus buffers that grow only as far as its data needs: an idle connection holds about 10 KB.
 
-aukio-postgres is early (v0.1). It speaks the PostgreSQL version 3 protocol over plain TCP on Linux and macOS: trust, cleartext, md5 and SCRAM-SHA-256 logins, simple queries for scripts, extended queries with up to 32 typed parameters, transactions, server errors with SQLSTATE and constraint names, notices, deadlines with server-side cancellation, and a small pool. There is no TLS yet, results come back as text, and COPY is not supported. The API will change.
+aukio-postgres is early (v0.3). It speaks the PostgreSQL version 3 protocol over plain TCP on Linux and macOS: trust, cleartext, md5 and SCRAM-SHA-256 logins, simple queries for scripts, extended queries with typed parameters, results fetched in batches, transactions, server errors with SQLSTATE and constraint names, notices, deadlines with server-side cancellation, and a fair pool. There is no TLS yet, results come back as text, and COPY is not supported. The API will change.
 
-[Documentation](https://nicodes.github.io/aukio-postgres/)
+[Documentation](https://nicodes.github.io/aukio-postgres/) and [benchmarks against tokio-postgres](https://nicodes.github.io/aukio-postgres/benchmarks/)
 
 ## Requirements
 
@@ -33,7 +33,7 @@ Import both packages by tag, generate Aukio's platform file for your program (se
 
 ```goose
 import aukio from "github.com/nicodes/aukio@v0.2.0";
-import aukio_postgres from "github.com/nicodes/aukio-postgres@v0.1.0";
+import aukio_postgres from "github.com/nicodes/aukio-postgres@v0.3.0";
 import platform.aukio;
 import tasks;
 ```

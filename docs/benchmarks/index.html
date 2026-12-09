@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a fair pool, with small per-connection memory.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Benchmarks · aukio-postgres">
+  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a fair pool, with small per-connection memory.">
+
+  <title>Benchmarks · aukio-postgres</title>
+  <link rel="canonical" href="https://nicodes.github.io/aukio-postgres/benchmarks/">
+
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="aukio-postgres home"><span class="brand-icon" aria-hidden="true">a</span>aukio-postgres</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guide/">Guides</a><a href="../api/">API</a><a href="../benchmarks/" aria-current="page">Benchmarks</a><a href="../commands/">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <a href="#method">Method</a>
+      <a href="#results">Results against tokio-postgres</a>
+      <a href="#rerun">Run it yourself</a>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Benchmarks</h1>
+<style>
+/* Aukio site-local styles. The shared theme files stay untouched. */
+.article table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: .94rem; }
+.article th, .article td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+.article th { color: var(--text); background: var(--raised); font-weight: 650; }
+.article td { color: var(--muted); background: var(--panel); }
+.article td code, .article th code, .article li code, .article dd code, .article dt code {
+  color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em;
+}
+.article .table-scroll { overflow-x: auto; }
+.article ul, .article ol { color: var(--muted); max-width: 75ch; padding-left: 1.3rem; }
+.article li + li { margin-top: .35rem; }
+.article h3 { margin-top: 1.8rem; margin-bottom: .75rem; font-size: clamp(1.3rem, 2vw, 1.65rem); letter-spacing: -.025em; }
+.article section > h3:first-of-type { margin-top: 1.4rem; }
+.article dl { max-width: 75ch; }
+.article dt { margin-top: .85rem; color: var(--text); font-weight: 650; }
+.article dd { margin: .2rem 0 0; color: var(--muted); }
+.article .api-map { max-width: none; }
+.article .api-map dt { margin-top: 0; }
+.article .api-map dd a { color: inherit; }
+.api-entry { margin: 1rem 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); overflow: hidden; scroll-margin-top: 6rem; }
+.api-entry:target { border-color: var(--mint); }
+.api-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; padding: .55rem .9rem; background: var(--raised); font: 650 .95rem/1.4 var(--mono); }
+.api-head a:not(.api-source) { color: var(--text); text-decoration: none; }
+.api-kind { color: var(--lavender); font-weight: 500; }
+.api-source { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.api-entry pre { overflow-x: auto; padding: .8rem .9rem; font: .88rem/1.6 var(--mono); border-bottom: 1px solid var(--line); }
+.api-entry p { padding: .75rem .9rem; max-width: none; }
+.sound-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; margin: 1.1rem 0; }
+.sound { padding: .8rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); }
+.sound strong { display: block; color: var(--text); margin-bottom: .1rem; }
+.sound span { display: block; color: var(--muted); font-size: .88rem; margin-bottom: .55rem; }
+.sound audio { width: 100%; height: 2.4rem; }
+.home-body { padding-block: 1rem 4rem; }
+.home-body > section + section { margin-top: 3rem; padding-top: 2.4rem; border-top: 1px solid var(--line); }
+.home-body h2 { margin-bottom: .9rem; font-size: clamp(1.7rem, 3vw, 2.28rem); letter-spacing: -.044em; }
+.home-body p { max-width: 75ch; color: var(--muted); }
+.home-body p + p { margin-top: .85rem; }
+.home-body p code, .home-body dd code { color: var(--text); background: var(--raised); border-radius: .2em; padding: .1em .25em; font-size: .92em; }
+</style>
+<section>
+  <h2 id="method">Method</h2>
+  <p>aukio-postgres is compared with tokio-postgres 0.7.19 (Tokio <code>current_thread</code> with a <code>LocalSet</code>, one thread, the same single-threaded shape as Aukio) against the same PostgreSQL 17 server in a container, over loopback. The client runs pinned to one CPU and the server to four others. Both sides run the same statements: <code>SELECT 1</code> in the simple protocol, an <code>INSERT</code>-shaped statement with eight typed parameters, the same statement prepared, a 1000-row result read as text, and a pool of four connections shared by sixteen tasks. Runs of the two programs are interleaved and each number is the median of at least seven runs; the spread between the smallest and largest run is in the notes, and it is wide on a shared machine.</p>
+  <p>Build flags are matched: Goose's C is compiled with <code>-march=x86-64</code> (the baseline) and the Rust reference with its default flags, so neither side may use AVX or SHA instructions it would not have on a generic server. A second set with <code>-march=native</code> is kept in the notes; no verdict below changes between the two except where it says so. Nothing here dispatches on CPU features at run time: Goose has no feature detection, while the reference's <code>sha2</code> crate does (the login row says so).</p>
+</section>
+<section>
+  <h2 id="results">Results against tokio-postgres</h2>
+  <p>Measured on 2026-12-09 on the code that became v0.3.0. Ahead and parity mean within a few percent or better; the spread of a single run is larger than a few percent on this machine, so a difference under about 5 percent is parity.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Metric</th><th>0.2.0</th><th>0.3.0</th><th>tokio-postgres</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>Memory of one connection that dropped its result (KB)</td><td>208</td><td>32</td><td>36.6</td><td>ahead</td></tr>
+      <tr><td>Memory of 50 connections, per connection (KB)</td><td>208</td><td>24.7</td><td>26.9</td><td>ahead</td></tr>
+      <tr><td>Memory of a connection that keeps a 60 KB result (KB)</td><td>208</td><td>72 to 109</td><td>36</td><td>behind: the result is kept as received plus a cell table; <code>pg::result_free</code> drops it</td></tr>
+      <tr><td><code>SELECT 1</code>, simple protocol (us)</td><td>214</td><td>221</td><td>238</td><td>parity to ahead</td></tr>
+      <tr><td>Eight typed parameters (us)</td><td>239</td><td>249</td><td>559</td><td>ahead (the reference's per-call cost here was not investigated)</td></tr>
+      <tr><td>Prepared statement (us)</td><td>212</td><td>215</td><td>223</td><td>parity</td></tr>
+      <tr><td>Decode a 1000-row result (rows/s)</td><td>0.78M</td><td>0.82M</td><td>0.97M</td><td>behind by about 15 percent: tokio-postgres keeps cell ranges into the read buffer, this client validates and copies each row</td></tr>
+      <tr><td>Decode and read every cell (rows/s)</td><td>0.79M</td><td>0.76M</td><td>0.92M</td><td>behind by about 18 percent, same reason</td></tr>
+      <tr><td>Contended pool, 16 tasks on 4 connections (q/s)</td><td>12.5k</td><td>14.2k</td><td>14.8k</td><td>parity</td></tr>
+      <tr><td>Request-handler pool: mean acquire wait (us)</td><td>134</td><td>160</td><td>348</td><td>ahead (a quiet machine: 10 us against 280 us)</td></tr>
+      <tr><td>Same, longest wait (us)</td><td>11,500</td><td>2,350</td><td>1,800</td><td>behind on a loaded machine, ahead on a quiet one (560 us against 1,200 us)</td></tr>
+      <tr><td>Connect and SCRAM login, same server and role again (ms)</td><td>9.7</td><td>7.2</td><td>7.5</td><td>ahead (the salted password is cached)</td></tr>
+      <tr><td>First SCRAM login of a process (ms)</td><td>9.7</td><td>not measured at baseline flags</td><td>7.5</td><td>behind by about 0.65 ms (native build, quiet machine): PBKDF2 with portable SHA-256 against the reference's runtime-dispatched SHA extensions</td></tr>
+    </tbody>
+  </table></div>
+  <p>The absolute times above come from a busier moment of the machine than the numbers in the pull requests (login 4.6 ms against 7.2 ms), so read the columns against each other, not against other pages. Binary result format was measured and does not close the decode gap: requesting every column in binary moved the decode rate from 1.661M to 1.679M rows/s, inside the spread.</p>
+</section>
+<section>
+  <h2 id="rerun">Run it yourself</h2>
+  <p>The benchmark program is <code>bench/main.goose</code> and the driver is <code>bench/compare.py</code>. Start a PostgreSQL server, set <code>PGHOST</code> and <code>PGPORT</code>, build the program, and run the modes with the binaries you want to compare, interleaved:</p>
+  <pre>goose build bench/main.goose -o bench-new
+BENCH_CPU=5 REPS=9 python3 bench/compare.py new=./bench-new -- simple:3000 exec:3000 decode:200 pool poolwait memory</pre>
+  <p>The Rust twin used for the reference columns is kept with the project notes. Pin the client and the server to different CPUs, and compare runs of the same moment: a number from another machine or another hour is not comparable.</p>
+</section>
+
+  </article>
+</div>
+  </main>
+</body>
+</html>

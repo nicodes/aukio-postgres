@@ -4,10 +4,10 @@ namespace pg;
 // OID that tells the server how to read it (0 lets the server decide). `Params` has fixed capacity so it can live inside
 // a connection; the `add_*` functions return false when it is full and leave it unchanged.
 
-// The most parameters one statement takes here.
-let MAX_PARAMS: i64 = 32;
+// The most parameters one statement takes (the protocol counts them in 16 bits).
+let MAX_PARAMS: i64 = 65535;
 // The most text bytes all the parameters of one statement take together.
-let PARAM_BYTES: i64 = 8192;
+let PARAM_BYTES: i64 = 16777216;
 
 // Type OIDs of the built-in types the typed parameter and result helpers know.
 let OID_BOOL: u32 = 16;
@@ -32,32 +32,45 @@ let OID_NUMERIC: u32 = 1700;
 // The type OID of timestamptz.
 let OID_TIMESTAMPTZ: u32 = 1184;
 
-// The parameters of the next statement.
-struct Params {
-    count:  i64,
-    oids:   u32[..32],
-    starts: i32[..32],
-    sizes:  i32[..32],
-    data:   u8[..8192],
-}
+// The parameters of the next statement, kept in one buffer as records: the type OID and the size (-1 for NULL) as two
+// 32-bit big-endian numbers, then the text. The buffer grows as parameters are added.
+struct Params { count: i64, len: i64, buf: Run }
 
-// Forgets every parameter.
+// Forgets every parameter (the buffer is kept).
 fn params_clear(p: Params&) {
     p.count = 0;
-    p.oids.clear();
-    p.starts.clear();
-    p.sizes.clear();
-    p.data.clear();
+    p.len = 0;
 }
 
+// Gives the buffer back to the pool.
+fn params_free(p: Params&) {
+    run_free(p.buf);
+    p.count = 0;
+    p.len = 0;
+}
+
+// Appends a record header and room for `size` bytes of text. False, and nothing added, at the limits.
 fn detail_params_open(p: Params&, oid: u32, size: i64) -> bool {
-    return p.count < MAX_PARAMS && p.data.len + size <= PARAM_BYTES;
+    let room = if size > 0 { size } else { 0 };
+    if p.count >= MAX_PARAMS || p.len - 8 * p.count + room > PARAM_BYTES { return false; }
+    run_reserve(p.buf, p.len + 8 + room);
+    let b = run_bytes(p.buf);
+    let o: i64 = oid;
+    b[p.len] = (o >> 24) as! u8;
+    b[p.len + 1] = (o >> 16) as! u8;
+    b[p.len + 2] = (o >> 8) as! u8;
+    b[p.len + 3] = o as! u8;
+    return true;
 }
 
-fn detail_params_close(p: Params&, oid: u32, start: i64, size: i64) {
-    p.oids.push(oid);
-    p.starts.push(start as! i32);
-    p.sizes.push(size as! i32);
+// Fills in the size of the record `detail_params_open` started and counts it.
+fn detail_params_close(p: Params&, size: i64) {
+    let b = run_bytes(p.buf);
+    b[p.len + 4] = (size >> 24) as! u8;
+    b[p.len + 5] = (size >> 16) as! u8;
+    b[p.len + 6] = (size >> 8) as! u8;
+    b[p.len + 7] = size as! u8;
+    p.len += 8 + (if size > 0 { size } else { 0 });
     p.count++;
 }
 
@@ -70,24 +83,23 @@ fn add_text(p: Params&, s: const u8[:]) -> bool {
 // parses the text. Pass 0 to let the server infer the type from the statement.
 fn add_typed(p: Params&, oid: u32, s: const u8[:]) -> bool {
     if !detail_params_open(p, oid, s.len) { return false; }
-    let start = p.data.len;
-    for b in s { p.data.push(b); }
-    detail_params_close(p, oid, start, s.len);
+    if s.len > 0 { copy_from(run_bytes(p.buf)[p.len + 8..p.len + 8 + s.len], s); }
+    detail_params_close(p, s.len);
     return true;
 }
 
 // Adds a NULL.
 fn add_null(p: Params&) -> bool {
-    if p.count >= MAX_PARAMS { return false; }
-    detail_params_close(p, 0, p.data.len, -1);
+    if !detail_params_open(p, 0, 0) { return false; }
+    detail_params_close(p, -1);
     return true;
 }
 
-// Appends the decimal text of `v`.
-fn detail_put_decimal(out: u8[..8192]&, v: i64) {
+// Writes the decimal text of `v` at `at` in `b` and returns its length.
+fn detail_put_decimal(b: u8[:], at: i64, v: i64) -> i64 {
     if v == 0 {
-        out.push('0');
-        return;
+        b[at] = '0';
+        return 1;
     }
     var digits: u8[20] = [0; 20];
     var n = 0;
@@ -97,28 +109,32 @@ fn detail_put_decimal(out: u8[..8192]&, v: i64) {
         m /= 10;
         n++;
     }
-    if v < 0 { out.push('-'); }
+    var o = at;
+    if v < 0 {
+        b[o] = '-';
+        o++;
+    }
     while n > 0 {
         n--;
-        out.push(digits[n]);
+        b[o] = digits[n];
+        o++;
     }
+    return o - at;
 }
 
 // Adds a 64-bit integer (type `int8`).
 fn add_i64(p: Params&, v: i64) -> bool {
     if !detail_params_open(p, OID_INT8, 20) { return false; }
-    let start = p.data.len;
-    detail_put_decimal(p.data, v);
-    detail_params_close(p, OID_INT8, start, p.data.len - start);
+    let n = detail_put_decimal(run_bytes(p.buf), p.len + 8, v);
+    detail_params_close(p, n);
     return true;
 }
 
 // Adds a 32-bit integer (type `int4`).
 fn add_i32(p: Params&, v: i32) -> bool {
     if !detail_params_open(p, OID_INT4, 11) { return false; }
-    let start = p.data.len;
-    detail_put_decimal(p.data, v);
-    detail_params_close(p, OID_INT4, start, p.data.len - start);
+    let n = detail_put_decimal(run_bytes(p.buf), p.len + 8, v);
+    detail_params_close(p, n);
     return true;
 }
 
@@ -146,29 +162,29 @@ fn add_f64(p: Params&, v: f64) -> bool {
 // Adds binary data (type `bytea`) as PostgreSQL's hex text form, two digits per byte.
 fn add_bytes(p: Params&, bytes: const u8[:]) -> bool {
     if !detail_params_open(p, OID_BYTEA, 2 + bytes.len * 2) { return false; }
-    let start = p.data.len;
+    let b = run_bytes(p.buf);
+    var o = p.len + 8;
     let digits = "0123456789abcdef";
-    p.data.push('\\');
-    p.data.push('x');
-    for b in bytes {
-        p.data.push(digits[b >> 4]);
-        p.data.push(digits[b & 15]);
+    b[o] = '\\';
+    b[o + 1] = 'x';
+    o += 2;
+    for x in bytes {
+        b[o] = digits[x >> 4];
+        b[o + 1] = digits[x & 15];
+        o += 2;
     }
-    detail_params_close(p, OID_BYTEA, start, p.data.len - start);
+    detail_params_close(p, o - (p.len + 8));
     return true;
 }
 
-// The size in bytes of the Parse, Bind, Describe, Execute and Sync messages for `sql` and `p`, so a caller with a limited
-// buffer can check them before encoding.
+// The size in bytes of the Parse, Bind, Describe, Execute and Sync messages for `sql` and `p`, so a caller can check it
+// against a limit before encoding.
 fn extended_size(sql: const u8[:], p: const Params&) -> i64 {
     // Parse: kind, length, name, sql, count, oids. Bind: kind, length, portal, statement, format count (one code),
     // parameter count, values, result format count (one code). Describe, Execute and Sync.
     var n = 1 + 4 + 1 + sql.len + 1 + 2 + 4 * p.count;
     n += 1 + 4 + 1 + 1 + 2 + 2 + 2 + 2 + 2;
-    for i in p.count {
-        n += 4;
-        if p.sizes[i] > 0 { n += p.sizes[i]; }
-    }
+    n += 4 * p.count + (p.len - 8 * p.count);
     n += 7 + 10 + 5;
     return n;
 }
@@ -184,7 +200,13 @@ fn parse_named_message<B>(out: B&, name: const u8[:], sql: const u8[:], p: const
     detail_put_cstr(out, name);
     detail_put_cstr(out, sql);
     detail_put_i16(out, p.count);
-    for i in p.count { detail_put_i32(out, p.oids[i] as i64); }
+    let b = run_bytes(p.buf);
+    var o = 0;
+    for i in p.count {
+        detail_put_i32(out, detail_be32(b, o) as i64);
+        let size = get_i32(b, o + 4);
+        o += 8 + (if size > 0 { size } else { 0 });
+    }
     detail_end(out, at, true);
 }
 
@@ -202,13 +224,13 @@ fn bind_named_message<B>(out: B&, name: const u8[:], p: const Params&) {
     detail_put_i16(out, 1);
     detail_put_i16(out, 0);
     detail_put_i16(out, p.count);
+    let b = run_bytes(p.buf);
+    var o = 0;
     for i in p.count {
-        let size = p.sizes[i] as i64;
+        let size = get_i32(b, o + 4);
         detail_put_i32(out, size);
-        if size > 0 {
-            let start = p.starts[i] as i64;
-            detail_put_text(out, p.data[start..start + size]);
-        }
+        if size > 0 { detail_put_text(out, b[o + 8..o + 8 + size]); }
+        o += 8 + (if size > 0 { size } else { 0 });
     }
     detail_put_i16(out, 1);
     detail_put_i16(out, 0);

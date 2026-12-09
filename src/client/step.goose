@@ -21,7 +21,7 @@ fn detail_body(c: Conn, f: Frame) -> const u8[:] {
 fn detail_async(c: Conn, kind: u8, body: const u8[:]) -> bool {
     if kind == KIND_NOTICE {
         if error_body_valid(body) {
-            detail_keep(slots[c.index].notice, body);
+            slots[c.index].notice_len = detail_keep(slots[c.index].notice, body);
             slots[c.index].notices++;
         }
         return true;
@@ -44,7 +44,7 @@ fn detail_async(c: Conn, kind: u8, body: const u8[:]) -> bool {
 fn detail_server_error(c: Conn, body: const u8[:]) -> bool {
     if !error_body_valid(body) { return false; }
     if !slots[c.index].failed {
-        detail_keep(slots[c.index].error, body);
+        slots[c.index].error_len = detail_keep(slots[c.index].error, body);
         slots[c.index].failed = true;
     }
     return true;
@@ -56,12 +56,14 @@ fn detail_auth(c: Conn, body: const u8[:]) -> Step {
     if !ok { return Step { Status.Protocol, false, false }; }
     if a.code == AUTH_OK { return Step { Status.Ok, false, false }; }
     if a.code == AUTH_CLEARTEXT {
-        password_message(slots[c.index].tx, slots[c.index].password[..]);
+        password_message(scratch, slots[c.index].password[..]);
+        detail_send(c.index);
         return Step { Status.Ok, false, true };
     }
     if a.code == AUTH_MD5 {
         let hashed = md5_password(slots[c.index].user[..], slots[c.index].password[..], a.salt[..]);
-        password_message(slots[c.index].tx, hashed[..]);
+        password_message(scratch, hashed[..]);
+        detail_send(c.index);
         return Step { Status.Ok, false, true };
     }
     if a.code == AUTH_SASL {
@@ -70,14 +72,16 @@ fn detail_auth(c: Conn, body: const u8[:]) -> Step {
         var random: u8[>..] = [];
         if !detail_random(random) { return Step { Status.Auth, false, false }; }
         scram_start(slots[c.index].scram, random[..], first);
-        sasl_initial_response(slots[c.index].tx, SCRAM_MECHANISM, first[..]);
+        sasl_initial_response(scratch, SCRAM_MECHANISM, first[..]);
+        detail_send(c.index);
         return Step { Status.Ok, false, true };
     }
     if a.code == AUTH_SASL_CONTINUE {
         var out: u8[>..] = [];
         if !scram_continue(slots[c.index].scram, slots[c.index].password[..], body[4..], out) { return Step { Status.Auth, false, false }; }
         if out.len > 1024 { return Step { Status.Auth, false, false }; }
-        sasl_response(slots[c.index].tx, out[..]);
+        sasl_response(scratch, out[..]);
+        detail_send(c.index);
         return Step { Status.Ok, false, true };
     }
     if a.code == AUTH_SASL_FINAL {
@@ -177,22 +181,22 @@ fn detail_drain(c: Conn) -> bool {
 fn detail_begin_op(c: Conn, need_sql: bool) -> Status {
     detail_check(c);
     if slots[c.index].state != SLOT_IDLE { return Status.Misuse; }
-    if need_sql && slots[c.index].sql.len == 0 { return Status.Misuse; }
-    slots[c.index].notice.clear();
+    if need_sql && slots[c.index].sql_len == 0 { return Status.Misuse; }
+    slots[c.index].notice_len = 0;
     slots[c.index].notices = 0;
     if !detail_drain(c) { return detail_fail(c, Status.Protocol); }
     results_clear(slots[c.index].results);
     slots[c.index].failed = false;
     slots[c.index].skip_rows = false;
     slots[c.index].tag.clear();
-    slots[c.index].tx.clear();
+    slots[c.index].tx_len = 0;
     slots[c.index].prep_pending = -1;
     return Status.Ok;
 }
 
 // Two independent 64-bit hashes of a statement's SQL text and parameter types: what `pg_exec_prepared` recognises a
 // statement by. (The text itself is not kept, which would cost `SQL_BYTES` per statement and connection.)
-fn detail_statement_hashes(sql: const u8[:], p: Params) -> u64, u64 {
+fn detail_statement_hashes(sql: const u8[:], p: const Params&) -> u64, u64 {
     var h1: u64 = 0xcbf29ce484222325;
     var h2: u64 = 0x9e3779b97f4a7c15;
     for b in sql {
@@ -200,8 +204,12 @@ fn detail_statement_hashes(sql: const u8[:], p: Params) -> u64, u64 {
         h2 = (h2 + b + 1) * 0x9e3779b97f4a7c15;
         h2 ^= h2 >> 29;
     }
+    let d = run_bytes(p.buf);
+    var o = 0;
     for i in p.count {
-        let oid: u64 = p.oids[i];
+        let oid: u64 = detail_be32(d, o);
+        let size = get_i32(d, o + 4);
+        o += 8 + (if size > 0 { size } else { 0 });
         h1 = (h1 ^ oid) * 0x100000001b3;
         h2 = (h2 + oid + 7) * 0x9e3779b97f4a7c15;
         h2 ^= h2 >> 29;
@@ -217,8 +225,8 @@ fn detail_statement_name(i: i64) -> u8[2] {
 // Builds the extended exchange for the loaded SQL and parameters into the send buffer, preparing the statement on the
 // server when this connection has not yet (and evicting the oldest prepared one when all `MAX_STATEMENTS` are used).
 fn detail_prepared_exchange(c: Conn) {
-    let h1, h2 = detail_statement_hashes(slots[c.index].sql[..], slots[c.index].params);
-    let n = slots[c.index].sql.len;
+    let h1, h2 = detail_statement_hashes(detail_sql(c.index), slots[c.index].params);
+    let n = slots[c.index].sql_len;
     var at = -1;
     for i in MAX_STATEMENTS {
         if slots[c.index].prep_ready[i] && slots[c.index].prep_len[i] == n && slots[c.index].prep_hash[i] == h1 && slots[c.index].prep_check[i] == h2 {
@@ -227,22 +235,62 @@ fn detail_prepared_exchange(c: Conn) {
     }
     if at >= 0 {
         let name = detail_statement_name(at);
-        bind_named_message(slots[c.index].tx, name[..], slots[c.index].params);
+        bind_named_message(scratch, name[..], slots[c.index].params);
     } else {
         at = slots[c.index].prep_next;
         slots[c.index].prep_next = (at + 1) % MAX_STATEMENTS;
         let name = detail_statement_name(at);
-        if slots[c.index].prep_ready[at] { close_statement_message(slots[c.index].tx, name[..]); }
+        if slots[c.index].prep_ready[at] { close_statement_message(scratch, name[..]); }
         slots[c.index].prep_ready[at] = false;
         slots[c.index].prep_hash[at] = h1;
         slots[c.index].prep_check[at] = h2;
         slots[c.index].prep_len[at] = n;
         slots[c.index].prep_pending = at;
-        parse_named_message(slots[c.index].tx, name[..], slots[c.index].sql[..], slots[c.index].params);
-        bind_named_message(slots[c.index].tx, name[..], slots[c.index].params);
+        parse_named_message(scratch, name[..], detail_sql(c.index), slots[c.index].params);
+        bind_named_message(scratch, name[..], slots[c.index].params);
     }
-    describe_portal_message(slots[c.index].tx);
-    execute_message(slots[c.index].tx);
-    sync_message(slots[c.index].tx);
+    describe_portal_message(scratch);
+    execute_message(scratch);
+    sync_message(scratch);
     params_clear(slots[c.index].params);
+    detail_send(c.index);
+}
+
+// Builds the extended exchange for the loaded SQL and parameters into the send buffer, preparing nothing on the server.
+fn detail_exec_exchange(c: Conn) {
+    parse_message(scratch, detail_sql(c.index), slots[c.index].params);
+    bind_message(scratch, slots[c.index].params);
+    describe_portal_message(scratch);
+    execute_message(scratch);
+    sync_message(scratch);
+    params_clear(slots[c.index].params);
+    detail_send(c.index);
+}
+
+// Builds the simple-protocol query for the loaded SQL into the send buffer.
+fn detail_simple_exchange(c: Conn) {
+    query_message(scratch, detail_sql(c.index));
+    detail_send(c.index);
+}
+
+// Builds the Terminate message into the send buffer.
+fn detail_terminate(c: Conn) {
+    terminate_message(scratch);
+    detail_send(c.index);
+}
+
+// Builds the startup message into the send buffer.
+fn detail_startup(c: Conn) {
+    startup_message(scratch, slots[c.index].user[..], slots[c.index].database[..], slots[c.index].application[..]);
+    detail_send(c.index);
+}
+
+// Makes room in the receive buffer for the message in progress (`size` bytes, 0 when not known yet).
+fn detail_rx_prepare(c: Conn, size: i64) {
+    rx_prepare(slots[c.index].rx, size);
+}
+
+// The free bytes of the receive buffer, for the next read.
+fn detail_rx_space(c: Conn) -> u8[:] {
+    return rx_space(slots[c.index].rx);
 }

@@ -1,5 +1,5 @@
 // Benchmarks against a running PostgreSQL (PGHOST, PGPORT; the roles of tests/integration/postgres/setup.sh):
-//     goose build bench/main.goose -o pg-bench && taskset -c 7 ./pg-bench connect|simple|exec|decode|pool|encode|memory
+//     goose build bench/main.goose -o pg-bench && taskset -c 7 ./pg-bench connect|simple|exec|decode|pool|poolwait|encode|memory|memory_freed
 // Every line printed is "name value unit". The tokio-postgres twin lives in the private notes (nicodes/aukio-postgres/bench-reference), because this repository holds no Rust source.
 import aukio from "github.com/nicodes/aukio@v0.2.0";
 import aukio_postgres from "..";
@@ -190,12 +190,16 @@ coro fn acquire_only(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event 
     return 1;
 }
 
+var mem_free_results: bool = false;
+
 coro fn mem_open(k: i64) -> i64 yield aukio::Waits resume aukio::Event {
     for i in k {
         let c = pg::Conn { i + 1, pg::slots[i + 1].generation };
         let st8 = pg_connect(c); assert(st8 == pg::Status.Ok);
         pg::sql(c, "SELECT g::int8, (g * 7919)::text, 'row number ' || g, g::float8 / 3 FROM generate_series(1, 1000) g");
         let st9 = pg_exec(c); assert(st9 == pg::Status.Ok);
+        // The reference drops its rows after reading them; `memory_freed` does the same here.
+        if mem_free_results { pg::result_free(c); }
     }
     return 1;
 }
@@ -243,12 +247,12 @@ fn main() {
             pg::clear_params(c);
             pg::bind_i64(c, i); pg::bind_i32(c, 42); pg::bind_text(c, "hello world"); pg::bind_f64(c, 0.1);
             pg::bind_bool(c, true); pg::bind_bytes(c, "\x00\x01\x02\x03"); pg::bind_null(c); pg::bind_i64(c, -9223372036854775807);
-            pg::slots[c.index].tx.clear();
-            pg::parse_message(pg::slots[c.index].tx, pg::slots[c.index].sql[..], pg::slots[c.index].params);
-            pg::bind_message(pg::slots[c.index].tx, pg::slots[c.index].params);
-            pg::describe_portal_message(pg::slots[c.index].tx);
-            pg::execute_message(pg::slots[c.index].tx);
-            pg::sync_message(pg::slots[c.index].tx);
+            pg::scratch.clear();
+            pg::parse_message(pg::scratch, pg::detail_sql(c.index), pg::slots[c.index].params);
+            pg::bind_message(pg::scratch, pg::slots[c.index].params);
+            pg::describe_portal_message(pg::scratch);
+            pg::execute_message(pg::scratch);
+            pg::sync_message(pg::scratch);
         }
         report("param_encode_and_messages_ns", (clock_ns() - t1) * 1.0 / rounds, "ns/set");
     }
@@ -321,7 +325,8 @@ fn main() {
         report("pool_contended_us_per_checkout", ns / 1000.0 / (tasks_n * rounds), "us");
         pg::pool_discard(pool);
     }
-    if what == "memory" {
+    if what == "memory" || what == "memory_freed" {
+        mem_free_results = what == "memory_freed";
         let base = rss_kb();
         let k = if n > 0 { n } else { 20 };
         // k connections, each connected and used for a small and a large query.

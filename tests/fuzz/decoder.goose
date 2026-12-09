@@ -85,9 +85,8 @@ var scram_state = pg::Scram { .. };
 fn consistent() {
     assert(results.columns >= 0 && results.columns <= pg::MAX_COLUMNS);
     assert(results.rows >= 0);
-    assert(results.column_info.len == results.columns || results.column_info.len == 0);
-    assert(results.cells.len == results.rows * results.columns);
-    assert(results.data.len <= pg::RESULT_BYTES);
+    assert(results.ncells == results.rows * results.columns);
+    assert(results.data_len <= pg::RESULT_BYTES);
     for r in results.rows {
         for c in results.columns {
             let t = pg::cell_text(results, r, c);
@@ -183,7 +182,7 @@ fn chunked(stream: const u8[:]) {
         }
         if f.status != pg::FrameStatus.Incomplete { stopped = true; break; }
         if fed >= stream.len { stopped = true; break; }
-        pg::rx_compact(rx);
+        pg::rx_prepare(rx, 0);
         let space = pg::rx_space(rx);
         assert(space.len > 0);
         var n = 1 + below(300);

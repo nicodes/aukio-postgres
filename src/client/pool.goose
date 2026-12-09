@@ -5,6 +5,10 @@ namespace pg;
 // that broke is noticed when it is next lent, by the failing query, and the application gives it back with `pg::release`,
 // which drops it and lets the next `pg_acquire` connect a fresh one.
 
+// The result buffers a pooled connection keeps when it is given back; a bigger result is freed on release, so an idle
+// pool does not hold the memory of its largest queries.
+let RETAINED_BYTES: i64 = 4096;
+
 // The most connections one pool holds.
 let MAX_POOL: i64 = 64;
 
@@ -87,6 +91,7 @@ fn release(c: Conn) {
     if !slots[c.index].lent { detail_fatal("a connection that is not lent was released"); }
     if !(slots[c.index].state == SLOT_IDLE && slots[c.index].transaction == 'I') { detail_break(c.index); }
     slots[c.index].lent = false;
+    if results_held(slots[c.index].results) > RETAINED_BYTES { results_free(slots[c.index].results); }
     detail_pool_wake(Pool { slots[c.index].pool_base, slots[c.index].pool_size });
 }
 
@@ -96,6 +101,9 @@ fn pool_discard(p: Pool) {
     if !pool_valid(p) { return; }
     for i in p.base..p.base + p.size {
         detail_break(i);
+        detail_release_buffers(i);
+        run_free(slots[i].sql);
+        slots[i].sql_len = 0;
         slots[i].state = SLOT_FREE;
         slots[i].generation += 1;
         slots[i].pool_base = -1;

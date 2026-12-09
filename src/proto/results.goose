@@ -48,6 +48,14 @@ fn results_clear(r: Results&) {
     r.ncells = 0;
 }
 
+// Empties the rows and keeps the columns, for the next batch of a cursor (the server describes the columns only once).
+fn results_clear_rows(r: Results&) {
+    r.rows = 0;
+    r.truncated = false;
+    r.data_len = 0;
+    r.ncells = 0;
+}
+
 // Empties the result set and gives its buffers back to the pool.
 fn results_free(r: Results&) {
     results_clear(r);

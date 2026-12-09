@@ -64,6 +64,8 @@ let SLOT_IDLE: u8 = 3;
 let SLOT_BUSY: u8 = 4;
 // Slot state: the connection failed and must be closed.
 let SLOT_BROKEN: u8 = 5;
+// Slot state: connected, a cursor (`pg::fetch_size`) is open and more rows wait for `pg_fetch`.
+let SLOT_CURSOR: u8 = 6;
 
 // Everything one connection owns: socket, buffers, statement, parameters and the last result. The global `slots` array holds them; a `Conn` indexes it.
 struct Slot {
@@ -112,6 +114,13 @@ struct Slot {
     prep_next:  i64,
     // The entry whose Parse is in flight (registered when ParseComplete arrives), or -1.
     prep_pending: i64,
+    // Batched fetching: the rows per batch (0: all at once), whether the exchange in flight is a batched one (it ends with a
+    // Flush, so a Sync has to follow the last batch or an error), whether that Sync is due, and whether the last batch
+    // ended with PortalSuspended.
+    fetch_rows:  i64,
+    cursor_mode: bool,
+    need_sync:   bool,
+    suspended:   bool,
     // The wait queue of a pool, kept in the pool's first slot: the next ticket to hand out, the ticket whose turn it is, and
     // a ring with the last time each waiting ticket looked at the pool (see pool.goose).
     q_next:    i64,
@@ -158,6 +167,9 @@ fn detail_reset(i: i64) {
     slots[i].io_error = aukio::Err.Ok;
     slots[i].failed = false;
     slots[i].skip_rows = false;
+    slots[i].cursor_mode = false;
+    slots[i].need_sync = false;
+    slots[i].suspended = false;
     slots[i].error_len = 0;
     slots[i].notice_len = 0;
     slots[i].notices = 0;
@@ -356,7 +368,7 @@ fn bind_null(c: Conn) -> bool {
 fn connected(c: Conn) -> bool {
     detail_check(c);
     let s = slots[c.index].state;
-    return s == SLOT_IDLE || s == SLOT_BUSY;
+    return s == SLOT_IDLE || s == SLOT_BUSY || s == SLOT_CURSOR;
 }
 
 // The transaction status the server last reported: `I` idle, `T` in a transaction, `E` in a failed transaction.
@@ -381,6 +393,21 @@ fn server_version(c: Conn) -> const u8[:] {
 fn io_error(c: Conn) -> aukio::Err {
     detail_check(c);
     return slots[c.index].io_error;
+}
+
+// Sets how many rows `pg_exec` and `pg_exec_prepared` fetch at a time (0, the default: all of them). With a batch size the
+// call returns after the first `rows` rows, `pg::has_more` says whether the statement has more, and `pg_fetch` brings the next
+// batch, replacing the rows in the connection; the memory a huge result takes is the size of one batch. The connection
+// belongs to the cursor until the last batch, `pg_fetch_close` or `pg::abandon`.
+fn fetch_size(c: Conn, rows: i64) {
+    detail_check(c);
+    slots[c.index].fetch_rows = if rows > 0 { rows } else { 0 };
+}
+
+// True while a cursor is open: the last batch was full and the statement has more rows, so `pg_fetch` has something to bring.
+fn has_more(c: Conn) -> bool {
+    detail_check(c);
+    return slots[c.index].state == SLOT_CURSOR;
 }
 
 // The number of rows of the last result.

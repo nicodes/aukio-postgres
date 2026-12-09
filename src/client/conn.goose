@@ -83,13 +83,34 @@ coro fn pg_detail_run(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio
     loop {
         let m = pg_detail_message(c);
         if m != pg::Status.Ok { return pg::detail_fail(c, m); }
-        let step = pg::detail_exec_step(c, pg::rx_next(pg::slots[c.index].rx));
+        let step = pg::detail_exec_batch(c);
         if step.status != pg::Status.Ok { return pg::detail_fail(c, step.status); }
         if step.done {
-            pg::slots[c.index].state = pg::SLOT_IDLE;
+            pg::slots[c.index].state = if pg::slots[c.index].suspended { pg::SLOT_CURSOR } else { pg::SLOT_IDLE };
             return pg::detail_outcome(c);
         }
+        if pg::detail_take_sync(c) {
+            let sw = pg_detail_flush(c);
+            if sw != pg::Status.Ok { return pg::detail_fail(c, sw); }
+        }
     }
+}
+
+// The next batch of rows of a cursor opened by `pg_exec` or `pg_exec_prepared` after `pg::fetch_size`. The rows of the
+// last batch are replaced. As `pg_exec` otherwise; `pg::has_more` says whether yet another batch waits. `Status.Misuse` when
+// no cursor is open.
+coro fn pg_fetch(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::Event {
+    let ready = pg::detail_begin_fetch(c);
+    if ready != pg::Status.Ok { return ready; }
+    return pg_detail_run(c);
+}
+
+// Ends an open cursor before its last batch: the server drops the rest of the statement and the connection is idle again.
+// `Status.Misuse` when no cursor is open.
+coro fn pg_fetch_close(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::Event {
+    let ready = pg::detail_begin_close_cursor(c);
+    if ready != pg::Status.Ok { return ready; }
+    return pg_detail_run(c);
 }
 
 // Runs the loaded SQL (`pg::sql`) with the bound parameters (`pg::bind_*`) through the extended protocol: parse, bind,

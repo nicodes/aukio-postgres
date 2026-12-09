@@ -78,6 +78,7 @@ fn detail_auth(c: Conn, body: const u8[:]) -> Step {
     }
     if a.code == AUTH_SASL_CONTINUE {
         var out: u8[>..] = [];
+        detail_scram_seed();
         if !scram_continue(slots[c.index].scram, slots[c.index].password[..], body[4..], out) { return Step { Status.Auth, false, false }; }
         if out.len > 1024 { return Step { Status.Auth, false, false }; }
         sasl_response(scratch, out[..]);

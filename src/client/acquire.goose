@@ -29,6 +29,7 @@ coro fn pg_acquire_within(p: pg::Pool, ms: i64) -> pg::Acquired yield aukio::Wai
     let deadline = if ms > 0 { aukio::now() + ms * 1000000 } else { 0 };
     var ticket = -1;
     loop {
+        if ticket >= 0 && pg::detail_ticket_lost(p, ticket) { ticket = -1; }
         var turn = false;
         if ticket < 0 { turn = pg::detail_queue_len(p) == 0; } else { turn = pg::detail_ticket_head(p, ticket); }
         if turn {

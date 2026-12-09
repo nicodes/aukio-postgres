@@ -138,6 +138,13 @@ fn detail_ticket_head(p: Pool, t: i64) -> bool {
     return slots[p.base].q_serving == t;
 }
 
+// True when ticket `t` was passed over (the line judged its holder gone) although the holder is alive, as happens when
+// waiters are woken late; the holder then has to queue again at the back.
+fn detail_ticket_lost(p: Pool, t: i64) -> bool {
+    detail_ticket_skip(p);
+    return slots[p.base].q_serving > t;
+}
+
 // Ticket `t`, whose turn it was, is done: the next one is up.
 fn detail_ticket_done(p: Pool, t: i64) {
     run32_entries(slots[p.base].q_ring)[t % POOL_QUEUE] = 0;

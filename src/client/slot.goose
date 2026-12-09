@@ -112,8 +112,15 @@ struct Slot {
     prep_next:  i64,
     // The entry whose Parse is in flight (registered when ParseComplete arrives), or -1.
     prep_pending: i64,
-    // Waiting for a lent connection to come back: the pool's first slot carries the pool's notify.
-    wake: aukio::Notify,
+    // The wait queue of a pool, kept in the pool's first slot: the next ticket to hand out, the ticket whose turn it is, and
+    // a ring with the last time each waiting ticket looked at the pool (see pool.goose).
+    q_next:    i64,
+    q_serving: i64,
+    // The list (as Aukio numbers wait lists) the waiters of the pool park on; 0 until the first waiter.
+    q_list: u32,
+    // How many times a woken waiter that was not first in line has passed the wake on since a ticket was last served.
+    q_passes: i64,
+    q_ring:   Run32,
 }
 
 // All connections. Slot 0 stays unused, so a zero handle is never valid.

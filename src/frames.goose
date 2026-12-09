@@ -21,4 +21,6 @@ var pg_anchor_exec_within:    pg_exec_within[..1]    = [];
 var pg_anchor_simple_within:  pg_simple_within[..1]  = [];
 var pg_anchor_close:          pg_close[..1]          = [];
 var pg_anchor_acquire:        pg_acquire[..1]        = [];
+var pg_anchor_detail_park:    pg_detail_park[..1]    = [];
+var pg_anchor_acquire_within: pg_acquire_within[..1] = [];
 var pg_anchor_pool_close:     pg_pool_close[..1]     = [];

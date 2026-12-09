@@ -164,9 +164,10 @@ coro fn worker(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event {
     return done;
 }
 
-var wait_total: i64 = 0;
-var wait_max:   i64 = 0;
-var wait_count: i64 = 0;
+var waits:      i64[..4096] = [];
+var wait_total: i64         = 0;
+var wait_max:   i64         = 0;
+var wait_count: i64         = 0;
 
 // The shape of a request handler: think for a moment, then check out, query and give back. Measures the wait in acquire.
 coro fn handler(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event {
@@ -177,6 +178,7 @@ coro fn handler(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event {
         let waited = clock_ns() - t0;
         wait_total += waited;
         wait_count++;
+        if waits.len < 4096 { waits.push(waited); }
         if waited > wait_max { wait_max = waited; }
         pg::sql(a.conn, "SELECT 1");
         let st = pg_simple(a.conn);
@@ -295,9 +297,12 @@ fn main() {
     }
     if what == "poolwait" {
         pool = pg::pool(2, server_addr(), "scram_user", "shop", "scram-secret");
+        // Connect both connections before measuring: a new connection costs milliseconds.
         let warm = aukio::spawn(tasks, worker { 4 });
+        let warm2 = aukio::spawn(tasks, worker { 4 });
         aukio::run(tasks);
         aukio::take_result(tasks.w, warm);
+        aukio::take_result(tasks.w, warm2);
         var hs: aukio::Handle<handler>[..16] = [];
         let t0 = clock_ns();
         for i in 8 { hs.push(aukio::spawn(tasks, handler { 300 })); }
@@ -305,6 +310,8 @@ fn main() {
         let ns = clock_ns() - t0;
         for i in 8 { aukio::take_result(tasks.hd, hs[i]); }
         report("poolwait_mean_acquire_us", wait_total / 1000.0 / wait_count, "us");
+        sort(waits[..]);
+        report("poolwait_p99_acquire_us", waits[waits.len * 99 / 100] / 1000.0, "us");
         report("poolwait_max_acquire_us", wait_max / 1000.0, "us");
         report("poolwait_qps", 8 * 300 * 1.0e9 / ns, "q/s");
         pg::pool_discard(pool);

@@ -44,17 +44,17 @@ let SCRAM_CACHE_ENTRIES: i64 = 16;
 struct SaltedPassword { key: u8[32], salted: u8[32] }
 
 // The cached salted passwords.
-var scram_cache:         SaltedPassword[..16] = [];
+var scram_cache: SaltedPassword[..16] = [];
 // Where the next entry goes (the oldest is overwritten).
-var scram_cache_next:    i64                  = 0;
+var scram_cache_next: i64 = 0;
 // The per-process key that entries are found by.
-var scram_cache_secret:  u8[32]               = [0; 32];
+var scram_cache_secret: u8[32] = [0; 32];
 // Whether the key was made yet.
-var scram_cache_seeded:  bool                 = false;
+var scram_cache_seeded: bool = false;
 // Whether the cache is on.
-var scram_cache_enabled: bool                 = true;
+var scram_cache_enabled: bool = true;
 // Logins that used a cached entry.
-var scram_cache_hits:    i64                  = 0;
+var scram_cache_hits: i64 = 0;
 
 // Gives the cache the 32 random bytes that key its entries; without them (or when it is off) every login derives. The
 // connection layer calls this before its first login.

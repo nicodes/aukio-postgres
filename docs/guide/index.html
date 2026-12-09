@@ -117,7 +117,7 @@
 <section>
   <h2 id="pooling">The pool</h2>
   <h3 id="pool">Sharing connections</h3>
-  <p><code>pg::pool(size, addr, user, database, password)</code> reserves that many consecutive slots. A task takes one with <code>pg_acquire(pool)</code>, which connects it if needed and waits when all are lent, and returns a <code>pg::Acquired</code> with a status and the handle. When it is done it calls <code>pg::release(c)</code>. A connection released in the middle of a transaction, or one that failed, is closed and reconnects on the next acquire, so one task's state never leaks into the next. <code>pg_pool_close</code> says goodbye on every idle connection when the work is over, and <code>pg::pool_discard</code> gives the slots back. Acquiring is first come, first served.</p>
+  <p><code>pg::pool(size, addr, user, database, password)</code> reserves that many consecutive slots. A task takes one with <code>pg_acquire(pool)</code>, which connects it if needed and waits when all are lent (polling every 2 ms, so the call can run inside a Puffin handler), and returns a <code>pg::Acquired</code> with a status and the handle. When it is done it calls <code>pg::release(c)</code>. A connection released in the middle of a transaction, or one that failed, is closed and reconnects on the next acquire, so one task's state never leaks into the next. <code>pg_pool_close</code> says goodbye on every idle connection when the work is over, and <code>pg::pool_discard</code> gives the slots back. Acquiring is first come, first served.</p>
 </section>
 <section>
   <h2 id="testing">Testing your code</h2>

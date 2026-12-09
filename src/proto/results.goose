@@ -74,7 +74,7 @@ fn detail_columns(r: Results&, body: const u8[:]) -> Decode {
         if end + 1 + 18 > body.len { return Decode.Malformed; }
         if r.names.len + name_len > NAME_BYTES { return Decode.Full; }
         let name_at = r.names.len;
-        for k in name_len { r.names.push(body[at + k]); }
+        r.names.append(body[at..at + name_len]);
         let p = end + 1;
         r.column_info.push(Column {
             name_at:  name_at as! i32, name_len: name_len as! i32,
@@ -120,7 +120,7 @@ fn results_row(r: Results&, body: const u8[:]) -> Decode {
             r.cells.push(Cell { at: r.data.len as! i32, size: -1 });
         } else {
             r.cells.push(Cell { at: r.data.len as! i32, size: size as! i32 });
-            for k in size { r.data.push(body[at + k]); }
+            r.data.append(body[at..at + size]);
             at += size;
         }
     }

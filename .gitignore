@@ -4,3 +4,4 @@ __pycache__/
 /platform/
 /examples/*/platform/
 /tests/*/platform/
+/bench/platform/

@@ -415,6 +415,39 @@ coro fn pool_user(id: i64, hold_ms: i64) -> i64 yield aukio::Waits resume aukio:
     return if st == pg::Status.Ok { 1 } else { 0 };
 }
 
+// A task of the queue tests: waits `delay_ms`, then takes a connection (giving up after `within_ms` when that is above 0),
+// notes when it was served, and holds the connection for `hold_ms`.
+var queue_order: i64[..8] = [];
+var queue_at:    i64[8]   = [0; 8];
+// How many `queue_user` tasks a scenario runs; the last to finish closes the pool so the fake server's sessions end.
+var queue_expect: i64 = 0;
+var queue_done:   i64 = 0;
+
+coro fn queue_user(id: i64, delay_ms: i64, hold_ms: i64, within_ms: i64) -> i64 yield aukio::Waits resume aukio::Event {
+    aukio_sleep(delay_ms);
+    let a = pg_acquire_within(pool, within_ms);
+    if a.status != pg::Status.Ok {
+        queue_done++;
+        if queue_done == queue_expect { pg_pool_close(pool); }
+        return if a.status == pg::Status.TimedOut { -2 } else { -1 };
+    }
+    queue_order.push(id);
+    queue_at[id] = aukio::now() / 1000000;
+    aukio_sleep(hold_ms);
+    pg::release(a.conn);
+    queue_done++;
+    if queue_done == queue_expect { pg_pool_close(pool); }
+    return 1;
+}
+
+// Takes a connection under a plain `aukio_timeout`, which drops the acquire without letting it leave the queue.
+coro fn queue_dropped(id: i64, delay_ms: i64, drop_ms: i64) -> i64 yield aukio::Waits resume aukio::Event {
+    aukio_sleep(delay_ms);
+    let t = aukio_timeout(drop_ms, pg_acquire { pool });
+    if t.finished { return -1; }
+    return 0;
+}
+
 // ---- The tasks ----
 
 root struct Tasks {
@@ -426,6 +459,8 @@ root struct Tasks {
     failures: aukio::Cell<failures_case>[>..]    = [],
     faulty:   aukio::Cell<fault_run>[>..]        = [],
     users:    aukio::Cell<pool_user>[>..]        = [],
+    queued:   aukio::Cell<queue_user>[>..]       = [],
+    dropped:  aukio::Cell<queue_dropped>[>..]    = [],
 }
 var tasks: Tasks = Tasks { .. };
 
@@ -535,6 +570,68 @@ fn main() {
     check_int("pool user 3", aukio::take_result(tasks.users, u3), 1);
     check_int("pool made two connections", fk_connections, 2);
     check("pool: waiters came after the first two", served_by[2] > 2 && served_by[3] > 2);
+    pg::pool_discard(pool);
+
+    // The pool is fair: with one connection held, the waiters get it in the order they asked.
+    world(5);
+    start_server(1);
+    pool = pg::pool(1, aukio::localhost_v4(PORT), "alice", "shop", "secret");
+    queue_order.clear();
+    queue_expect = 5;
+    queue_done = 0;
+    let q0 = aukio::spawn(tasks, queue_user { 0, 0, 20, 0 });
+    let q1 = aukio::spawn(tasks, queue_user { 1, 4, 1, 0 });
+    let q2 = aukio::spawn(tasks, queue_user { 2, 1, 1, 0 });
+    let q3 = aukio::spawn(tasks, queue_user { 3, 3, 1, 0 });
+    let q4 = aukio::spawn(tasks, queue_user { 4, 2, 1, 0 });
+    aukio::run(tasks);
+    check_int("queue: first", aukio::take_result(tasks.queued, q0), 1);
+    check_int("queue: second", aukio::take_result(tasks.queued, q1), 1);
+    check_int("queue: third", aukio::take_result(tasks.queued, q2), 1);
+    check_int("queue: fourth", aukio::take_result(tasks.queued, q3), 1);
+    check_int("queue: fifth", aukio::take_result(tasks.queued, q4), 1);
+    check_int("queue: served all five", queue_order.len, 5);
+    check("queue: served in the order they asked", queue_order[0] == 0 && queue_order[1] == 2 && queue_order[2] == 4 && queue_order[3] == 3 && queue_order[4] == 1);
+    pg::pool_discard(pool);
+
+    // A waiter that gives up with `pg_acquire_within` leaves the line at once, and the next one is served when the connection
+    // comes back.
+    world(6);
+    start_server(1);
+    pool = pg::pool(1, aukio::localhost_v4(PORT), "alice", "shop", "secret");
+    queue_order.clear();
+    queue_expect = 3;
+    queue_done = 0;
+    let w0 = aukio::spawn(tasks, queue_user { 0, 0, 30, 0 });
+    let w1 = aukio::spawn(tasks, queue_user { 1, 2, 1, 5 });
+    let w2 = aukio::spawn(tasks, queue_user { 2, 3, 1, 0 });
+    aukio::run(tasks);
+    check_int("within: holder", aukio::take_result(tasks.queued, w0), 1);
+    check_int("within: gave up", aukio::take_result(tasks.queued, w1), -2);
+    check_int("within: next in line", aukio::take_result(tasks.queued, w2), 1);
+    check_int("within: only two were served", queue_order.len, 2);
+    check("within: the next one got it when the holder gave it back", queue_at[2] >= 30 && queue_at[2] < 40);
+    pg::pool_discard(pool);
+
+    // A waiter dropped by a plain `aukio_timeout` cannot say it left; the line skips it once it has stopped looking, so the
+    // tasks behind it are served late but are served.
+    world(7);
+    start_server(1);
+    pool = pg::pool(1, aukio::localhost_v4(PORT), "alice", "shop", "secret");
+    queue_order.clear();
+    queue_expect = 3;
+    queue_done = 0;
+    let d0 = aukio::spawn(tasks, queue_user { 0, 0, 10, 0 });
+    let d1 = aukio::spawn(tasks, queue_dropped { 1, 1, 4 });
+    let d2 = aukio::spawn(tasks, queue_user { 2, 2, 1, 0 });
+    let d3 = aukio::spawn(tasks, queue_user { 3, 3, 1, 0 });
+    aukio::run(tasks);
+    check_int("dropped: holder", aukio::take_result(tasks.queued, d0), 1);
+    check_int("dropped: the dropped acquire", aukio::take_result(tasks.dropped, d1), 0);
+    check_int("dropped: second", aukio::take_result(tasks.queued, d2), 1);
+    check_int("dropped: third", aukio::take_result(tasks.queued, d3), 1);
+    check("dropped: the others were served in order", queue_order.len == 3 && queue_order[1] == 2 && queue_order[2] == 3);
+    check("dropped: after the stale time, not much later", queue_at[2] < 10 + pg::TICKET_STALE_MS + 10);
     pg::pool_discard(pool);
     finish();
 }

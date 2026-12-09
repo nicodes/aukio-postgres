@@ -225,3 +225,21 @@ ok pool user 2
 ok pool user 3
 ok pool made two connections
 ok pool: waiters came after the first two
+ok queue: first
+ok queue: second
+ok queue: third
+ok queue: fourth
+ok queue: fifth
+ok queue: served all five
+ok queue: served in the order they asked
+ok within: holder
+ok within: gave up
+ok within: next in line
+ok within: only two were served
+ok within: the next one got it when the holder gave it back
+ok dropped: holder
+ok dropped: the dropped acquire
+ok dropped: second
+ok dropped: third
+ok dropped: the others were served in order
+ok dropped: after the stale time, not much later

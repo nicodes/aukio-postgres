@@ -115,12 +115,12 @@ fn detail_put_i32<B>(out: B&, v: i64) {
 }
 
 fn detail_put_text<B>(out: B&, s: const u8[:]) {
-    for b in s { out.push(b); }
+    out.append(s);
 }
 
 // Appends `s` and a zero byte.
 fn detail_put_cstr<B>(out: B&, s: const u8[:]) {
-    for b in s { out.push(b); }
+    out.append(s);
     out.push(0);
 }
 

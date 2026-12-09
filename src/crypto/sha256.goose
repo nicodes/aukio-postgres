@@ -28,7 +28,7 @@ fn sha256_new() -> Sha256 {
     };
 }
 
-fn detail_rotr(x: u32, n: u32) -> u32 { return (x >> n) | (x << (32 - n)); }
+inline fn detail_rotr(x: u32, n: u32) -> u32 { return (x >> n) | (x << (32 - n)); }
 
 fn detail_be32(d: const u8[:], j: i64) -> u32 {
     let a: u32 = d[j];
@@ -39,47 +39,9 @@ fn detail_be32(d: const u8[:], j: i64) -> u32 {
 }
 
 fn detail_sha256_compress(s: Sha256&, data: const u8[:], at: i64) {
-    var w: u32[64] = [0; 64];
-    for i in 16 { w[i] = detail_be32(data, at + i * 4); }
-    for i in 16..64 {
-        let x = w[i - 15];
-        let y = w[i - 2];
-        let s0 = detail_rotr(x, 7) ^ detail_rotr(x, 18) ^ (x >> 3);
-        let s1 = detail_rotr(y, 17) ^ detail_rotr(y, 19) ^ (y >> 10);
-        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-    }
-    var a = s.h[0];
-    var b = s.h[1];
-    var c = s.h[2];
-    var d = s.h[3];
-    var e = s.h[4];
-    var f = s.h[5];
-    var g = s.h[6];
-    var h = s.h[7];
-    for i in 64 {
-        let big1 = detail_rotr(e, 6) ^ detail_rotr(e, 11) ^ detail_rotr(e, 25);
-        let choose = (e & f) ^ (~e & g);
-        let t1 = h + big1 + choose + SHA256_K[i] + w[i];
-        let big0 = detail_rotr(a, 2) ^ detail_rotr(a, 13) ^ detail_rotr(a, 22);
-        let majority = (a & b) ^ (a & c) ^ (b & c);
-        let t2 = big0 + majority;
-        h = g;
-        g = f;
-        f = e;
-        e = d + t1;
-        d = c;
-        c = b;
-        b = a;
-        a = t1 + t2;
-    }
-    s.h[0] += a;
-    s.h[1] += b;
-    s.h[2] += c;
-    s.h[3] += d;
-    s.h[4] += e;
-    s.h[5] += f;
-    s.h[6] += g;
-    s.h[7] += h;
+    var m: u32[16] = [0; 16];
+    for i in 16 { m[i] = detail_be32(data, at + i * 4); }
+    detail_sha256_words(s.h, m);
 }
 
 // Adds `data` to the message being hashed.
@@ -181,16 +143,84 @@ fn hmac_sha256(key: const u8[:], message: const u8[:]) -> u8[32] {
     return hmac_sha256_with(hmac_sha256_new(key), message, "");
 }
 
+// One SHA-256 round: `kw` is the round constant plus the schedule word. `d` and `h` are the two variables it updates.
+inline fn detail_sha256_round(a: u32, b: u32, c: u32, d: u32&, e: u32, f: u32, g: u32, h: u32&, kw: u32) {
+    let t1 = h + (detail_rotr(e, 6) ^ detail_rotr(e, 11) ^ detail_rotr(e, 25)) + ((e & f) ^ (~e & g)) + kw;
+    d += t1;
+    h = t1 + (detail_rotr(a, 2) ^ detail_rotr(a, 13) ^ detail_rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+}
+
+// One compression of the sixteen big-endian words `m` into the state `h`, with the message schedule built in place.
+fn detail_sha256_words(h: u32[8]&, m: const u32[16]&) {
+    var w: u32[64] = [0; 64];
+    for i in 16 { w[i] = m[i]; }
+    for i in 16..64 {
+        let x = w[i - 15];
+        let y = w[i - 2];
+        let s0 = detail_rotr(x, 7) ^ detail_rotr(x, 18) ^ (x >> 3);
+        let s1 = detail_rotr(y, 17) ^ detail_rotr(y, 19) ^ (y >> 10);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    var a = h[0];
+    var b = h[1];
+    var c = h[2];
+    var d = h[3];
+    var e = h[4];
+    var f = h[5];
+    var g = h[6];
+    var hh = h[7];
+    // Eight rounds per pass with the variables renamed instead of shifted, so no register moves are needed.
+    for j in 8 {
+        let i = j * 8;
+        detail_sha256_round(a, b, c, d, e, f, g, hh, SHA256_K[i] + w[i]);
+        detail_sha256_round(hh, a, b, c, d, e, f, g, SHA256_K[i + 1] + w[i + 1]);
+        detail_sha256_round(g, hh, a, b, c, d, e, f, SHA256_K[i + 2] + w[i + 2]);
+        detail_sha256_round(f, g, hh, a, b, c, d, e, SHA256_K[i + 3] + w[i + 3]);
+        detail_sha256_round(e, f, g, hh, a, b, c, d, SHA256_K[i + 4] + w[i + 4]);
+        detail_sha256_round(d, e, f, g, hh, a, b, c, SHA256_K[i + 5] + w[i + 5]);
+        detail_sha256_round(c, d, e, f, g, hh, a, b, SHA256_K[i + 6] + w[i + 6]);
+        detail_sha256_round(b, c, d, e, f, g, hh, a, SHA256_K[i + 7] + w[i + 7]);
+    }
+    h[0] += a;
+    h[1] += b;
+    h[2] += c;
+    h[3] += d;
+    h[4] += e;
+    h[5] += f;
+    h[6] += g;
+    h[7] += hh;
+}
+
 // PBKDF2-HMAC-SHA-256 for a single 32-byte block (all SCRAM-SHA-256 needs): `iterations` rounds over `password` and
-// `salt`.
+// `salt`. The first round goes through the general HMAC; the rest hash a 32-byte message under a key whose pads are
+// already absorbed, so each is exactly two compressions of fixed-shape blocks that stay in words, with no byte
+// conversion or buffering in the loop.
 fn pbkdf2_sha256(password: const u8[:], salt: const u8[:], iterations: i64) -> u8[32] {
     let h = hmac_sha256_new(password);
     let counter: u8[4] = [0, 0, 0, 1];
-    var u = hmac_sha256_with(h, salt, counter[..]);
+    let first = hmac_sha256_with(h, salt, counter[..]);
+    var u: u32[8] = [0; 8];
+    for i in 8 { u[i] = detail_be32(first[..], i * 4); }
     var t = u;
+    var msg: u32[16] = [0; 16];
+    msg[8] = 0x80000000;
+    msg[15] = 768;   // (64-byte pad msg + 32-byte message) * 8 bits
     for _ in 1..iterations {
-        u = hmac_sha256_with(h, u[..], "");
-        for j in 32 { t[j] = t[j] ^ u[j]; }
+        for i in 8 { msg[i] = u[i]; }
+        var st = h.inner.h;
+        detail_sha256_words(st, msg);
+        for i in 8 { msg[i] = st[i]; }
+        st = h.outer.h;
+        detail_sha256_words(st, msg);
+        u = st;
+        for j in 8 { t[j] = t[j] ^ u[j]; }
     }
-    return t;
+    var out: u8[32] = [0; 32];
+    for i in 8 {
+        out[i * 4] = (t[i] >> 24) as! u8;
+        out[i * 4 + 1] = (t[i] >> 16) as! u8;
+        out[i * 4 + 2] = (t[i] >> 8) as! u8;
+        out[i * 4 + 3] = t[i] as! u8;
+    }
+    return out;
 }

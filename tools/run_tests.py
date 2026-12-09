@@ -52,7 +52,7 @@ INTEGRATION = [
 # The official PostgreSQL image, pinned by digest (17.12, Debian trixie).
 POSTGRES_IMAGE = "docker.io/library/postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
 # Every program that `goose check` type-checks.
-CHECKED = [program for program, _, _ in UNIT + FUZZ + SIM + HOSTILE + INTEGRATION] + [program for program, _ in ABORTS]
+CHECKED = [program for program, _, _ in UNIT + FUZZ + SIM + HOSTILE + INTEGRATION] + [program for program, _ in ABORTS] + ["bench/main.goose"]
 
 
 def execute(command, **kwargs):

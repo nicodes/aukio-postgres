@@ -229,6 +229,14 @@ fn terminate_message<B>(out: B&) {
     detail_end(out, at, true);
 }
 
+// Appends a Close ('C') of the prepared statement called `name`; the server answers CloseComplete, also when there is none.
+fn close_statement_message<B>(out: B&, name: const u8[:]) {
+    let at = detail_begin(out, 'C');
+    out.push('S');
+    detail_put_cstr(out, name);
+    detail_end(out, at, true);
+}
+
 // Appends a Describe ('D') of the unnamed portal.
 fn describe_portal_message<B>(out: B&) {
     let at = detail_begin(out, 'D');

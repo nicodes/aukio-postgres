@@ -99,6 +99,15 @@ struct Slot {
     notice:    u8[..1024],
     notices:   i64,
     tag:       u8[..63],
+    // The prepared statements of `pg_exec_prepared`: two hashes of the SQL text and parameter types, the text's length and
+    // whether the server confirmed the Parse, for each of the `MAX_STATEMENTS` server-side names `s0`, `s1`, and so on.
+    prep_hash:  u64[..8],
+    prep_check: u64[..8],
+    prep_len:   i64[..8],
+    prep_ready: bool[..8],
+    prep_next:  i64,
+    // The entry whose Parse is in flight (registered when ParseComplete arrives), or -1.
+    prep_pending: i64,
     // Waiting for a lent connection to come back: the pool's first slot carries the pool's notify.
     wake: aukio::Notify,
 }
@@ -146,6 +155,26 @@ fn detail_reset(i: i64) {
     slots[i].notice.clear();
     slots[i].notices = 0;
     slots[i].tag.clear();
+    detail_forget_statements(i);
+}
+
+// The most statements a connection keeps prepared on the server (`pg_exec_prepared`); the oldest makes room for a new one.
+let MAX_STATEMENTS: i64 = 8;
+
+// Forgets the connection's prepared statements: a new session on the server starts with none.
+fn detail_forget_statements(i: i64) {
+    slots[i].prep_hash.clear();
+    slots[i].prep_check.clear();
+    slots[i].prep_len.clear();
+    slots[i].prep_ready.clear();
+    for _ in MAX_STATEMENTS {
+        slots[i].prep_hash.push(0);
+        slots[i].prep_check.push(0);
+        slots[i].prep_len.push(0);
+        slots[i].prep_ready.push(false);
+    }
+    slots[i].prep_next = 0;
+    slots[i].prep_pending = -1;
 }
 
 // Makes a new, unconnected connection. Set its address with `pg::server` and its login with `pg::login`, then run

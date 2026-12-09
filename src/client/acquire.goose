@@ -5,6 +5,9 @@
 // connection failed, or `Cancelled`. To bound the wait, run it under `aukio_timeout`; a dropped acquire loses nothing.
 coro fn pg_acquire(p: pg::Pool) -> pg::Acquired yield aukio::Waits resume aukio::Event {
     if !pg::pool_valid(p) { return pg::Acquired { pg::Status.Misuse, pg::Conn {} }; }
+    // The wait starts short and doubles to a ceiling, so a connection that comes back soon is picked up soon and a long wait
+    // costs few wakeups.
+    var wait_ns = 100000;
     loop {
         let idle = pg::detail_pool_find(p, pg::SLOT_IDLE);
         if idle >= 0 {
@@ -25,7 +28,8 @@ coro fn pg_acquire(p: pg::Pool) -> pg::Acquired yield aukio::Waits resume aukio:
         }
         // Wait for a connection to come back by polling, not on a Notify: a reference in the frame would stop a Puffin handler,
         // whose frame Puffin builds with `default<H>()`, from calling pg_acquire. `pg::release` still wakes the Notify.
-        let e = aukio_sleep(2);
+        let e = aukio_sleep_ns(wait_ns);
+        if wait_ns < 1600000 { wait_ns *= 2; }
         if e != aukio::Err.Ok { return pg::Acquired { pg::Status.Cancelled, pg::Conn {} }; }
     }
 }

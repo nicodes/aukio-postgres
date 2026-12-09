@@ -159,6 +159,27 @@ coro fn worker(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event {
     return done;
 }
 
+var wait_total: i64 = 0;
+var wait_max:   i64 = 0;
+var wait_count: i64 = 0;
+
+// The shape of a request handler: think for a moment, then check out, query and give back. Measures the wait in acquire.
+coro fn handler(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event {
+    for _ in rounds {
+        let nap = aukio_sleep(1);
+        let t0 = clock_ns();
+        let a = pg_acquire(pool);
+        let waited = clock_ns() - t0;
+        wait_total += waited;
+        wait_count++;
+        if waited > wait_max { wait_max = waited; }
+        pg::sql(a.conn, "SELECT 1");
+        let st = pg_simple(a.conn);
+        pg::release(a.conn);
+    }
+    return 1;
+}
+
 coro fn acquire_only(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event {
     let t0 = clock_ns();
     for _ in rounds {
@@ -180,13 +201,14 @@ coro fn mem_open(k: i64) -> i64 yield aukio::Waits resume aukio::Event {
 }
 
 root struct Tasks {
-    m: aukio::Cell<mem_open>[>..]      = [],
-    a: aukio::Cell<connect_bench>[>..] = [],
-    b: aukio::Cell<simple_bench>[>..]  = [],
-    c: aukio::Cell<exec_bench>[>..]    = [],
-    d: aukio::Cell<decode_bench>[>..]  = [],
-    w: aukio::Cell<worker>[>..]        = [],
-    e: aukio::Cell<acquire_only>[>..]  = [],
+    m:  aukio::Cell<mem_open>[>..]      = [],
+    a:  aukio::Cell<connect_bench>[>..] = [],
+    b:  aukio::Cell<simple_bench>[>..]  = [],
+    c:  aukio::Cell<exec_bench>[>..]    = [],
+    d:  aukio::Cell<decode_bench>[>..]  = [],
+    w:  aukio::Cell<worker>[>..]        = [],
+    e:  aukio::Cell<acquire_only>[>..]  = [],
+    hd: aukio::Cell<handler>[>..]       = [],
 }
 var tasks: Tasks = Tasks { .. };
 
@@ -261,6 +283,22 @@ fn main() {
         for i in 1000 { let d = pg::sha256(big[..]); x ^= d[0]; }
         report("sha256_mb_per_s", 16384.0 * 1000 * 1000.0 / (clock_ns() - t1), "MB/s");
         if x == 77 { print("x"); }
+    }
+    if what == "poolwait" {
+        pool = pg::pool(2, server_addr(), "scram_user", "shop", "scram-secret");
+        let warm = aukio::spawn(tasks, worker { 4 });
+        aukio::run(tasks);
+        aukio::take_result(tasks.w, warm);
+        var hs: aukio::Handle<handler>[..16] = [];
+        let t0 = clock_ns();
+        for i in 8 { hs.push(aukio::spawn(tasks, handler { 300 })); }
+        aukio::run(tasks);
+        let ns = clock_ns() - t0;
+        for i in 8 { aukio::take_result(tasks.hd, hs[i]); }
+        report("poolwait_mean_acquire_us", wait_total / 1000.0 / wait_count, "us");
+        report("poolwait_max_acquire_us", wait_max / 1000.0, "us");
+        report("poolwait_qps", 8 * 300 * 1.0e9 / ns, "q/s");
+        pg::pool_discard(pool);
     }
     if what == "pool" {
         let size = if n > 0 { n } else { 4 };

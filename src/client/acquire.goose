@@ -23,7 +23,9 @@ coro fn pg_acquire(p: pg::Pool) -> pg::Acquired yield aukio::Waits resume aukio:
             }
             return pg::Acquired { pg::Status.Ok, c };
         }
-        let e = aukio_notified(pg::slots[p.base].wake);
+        // Wait for a connection to come back by polling, not on a Notify: a reference in the frame would stop a Puffin handler,
+        // whose frame Puffin builds with `default<H>()`, from calling pg_acquire. `pg::release` still wakes the Notify.
+        let e = aukio_sleep(2);
         if e != aukio::Err.Ok { return pg::Acquired { pg::Status.Cancelled, pg::Conn {} }; }
     }
 }

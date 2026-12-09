@@ -28,6 +28,7 @@ TIMEOUT = 300
 UNIT = [
     ("tests/unit/crypto.goose", [], "unit_crypto.out"),
     ("tests/unit/protocol.goose", [], "unit_protocol.out"),
+    ("tests/unit/frames.goose", [], "unit_frames.out"),
 ]
 FUZZ = [
     ("tests/fuzz/decoder.goose", [], "fuzz_decoder.out"),

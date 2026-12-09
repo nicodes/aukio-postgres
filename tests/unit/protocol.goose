@@ -258,6 +258,25 @@ fn scram() {
 
     // Refusals.
     out.clear();
+    // The same login again is answered from the cache, with the same result; another password is not.
+    var seed: u8[32] = [9; 32];
+    pg::scram_cache_seed(seed[..]);
+    let hits0 = pg::scram_cache_hit_count();
+    var out2: u8[>..] = [];
+    check("scram continue, cache cold", pg::scram_continue(s, "pencil", first, out2));
+    var out3: u8[>..] = [];
+    check("scram continue, cache warm", pg::scram_continue(s, "pencil", first, out3));
+    check_int("warm login hit the cache once", pg::scram_cache_hit_count() - hits0, 1);
+    check_text("cached result is the same", out3[..], out2[..]);
+    var out4: u8[>..] = [];
+    check("scram continue, other password", pg::scram_continue(s, "pencil2", first, out4));
+    check_int("other password missed", pg::scram_cache_hit_count() - hits0, 1);
+    pg::scram_cache_set(false);
+    var out5: u8[>..] = [];
+    check("scram continue, cache off", pg::scram_continue(s, "pencil", first, out5));
+    check_text("same without the cache", out5[..], out2[..]);
+    check_int("off does not hit", pg::scram_cache_hit_count() - hits0, 1);
+    pg::scram_cache_set(true);
     check("nonce must extend ours", !pg::scram_continue(s, "pencil", "r=otherNONCEotherNONCE,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096", out));
     check("nonce must be longer than ours", !pg::scram_continue(s, "pencil", "r=rOprNGfwEbeRWgbNEkqO,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096", out));
     check("iterations are capped", !pg::scram_continue(s, "pencil", "r=rOprNGfwEbeRWgbNEkqOxx,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=100000000", out));

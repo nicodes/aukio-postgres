@@ -564,10 +564,17 @@ fn free(c: Conn) {
     detail_check(c);
     detail_break(c.index);
     detail_release_buffers(c.index);
+    detail_wipe_password(c.index);
     run_free(slots[c.index].sql);
     slots[c.index].sql_len = 0;
     slots[c.index].state = SLOT_FREE;
     slots[c.index].generation += 1;
+}
+
+// Overwrites the password of slot `i` with zeros before forgetting it.
+fn detail_wipe_password(i: i64) {
+    for k in 0..slots[i].password.len { slots[i].password[k] = 0; }
+    slots[i].password.clear();
 }
 
 // Copies the start of an error or notice body, cut to `ERROR_BYTES`, into `out`, and returns the length. The cut keeps
@@ -594,4 +601,12 @@ fn detail_random(out: u8[>..]&) -> bool {
     if !random_bytes(bytes[..]) { return false; }
     for b in bytes { out.push(b); }
     return true;
+}
+
+// Seeds the salted-password cache from the operating system the first time a login needs it. When the system gives no
+// random bytes the cache stays unseeded and every login derives.
+fn detail_scram_seed() {
+    if !scram_cache_enabled || scram_cache_seeded { return; }
+    var bytes: u8[32] = [0; 32];
+    if random_bytes(bytes[..]) { scram_cache_seed(bytes[..]); }
 }

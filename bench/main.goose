@@ -1,5 +1,5 @@
 // Benchmarks against a running PostgreSQL (PGHOST, PGPORT; the roles of tests/integration/postgres/setup.sh):
-//     goose build bench/main.goose -o pg-bench && taskset -c 7 ./pg-bench connect|simple|exec|decode|pool|poolwait|encode|memory|memory_freed
+//     goose build bench/main.goose -o pg-bench && taskset -c 7 ./pg-bench connect|connect_cold|simple|exec|decode|pool|poolwait|encode|memory|memory_freed
 // Every line printed is "name value unit". The tokio-postgres twin lives in the private notes (nicodes/aukio-postgres/bench-reference), because this repository holds no Rust source.
 import aukio from "github.com/nicodes/aukio@v0.2.0";
 import aukio_postgres from "..";
@@ -43,6 +43,24 @@ fn rss_kb() -> i64 {
     return n * 4;
 }
 
+// The read and write system calls the process has made so far (`syscr` and `syscw` of /proc/self/io).
+fn io_calls(key: const u8[:]) -> i64 {
+    var text: u8[>..] = [];
+    if !read_file("/proc/self/io", text) { return 0; }
+    var i = 0;
+    while i + key.len < text.len {
+        if text[i..i + key.len] == key && (i == 0 || text[i - 1] == '\n') {
+            var n = 0;
+            var k = i + key.len;
+            while k < text.len && text[k] == ' ' { k++; }
+            while k < text.len && text[k] >= '0' && text[k] <= '9' { n = n * 10 + (text[k] - '0'); k++; }
+            return n;
+        }
+        i++;
+    }
+    return 0;
+}
+
 coro fn connect_bench(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event {
     let c = connection();
     var total = 0;
@@ -63,9 +81,13 @@ coro fn simple_bench(rounds: i64) -> i64 yield aukio::Waits resume aukio::Event 
     let st1 = pg_connect(c); assert(st1 == pg::Status.Ok);
     pg::sql(c, "SELECT 1");
     for _ in 2000 { pg_simple(c); }
+    let r0 = io_calls("syscr:");
+    let w0 = io_calls("syscw:");
     let t0 = clock_ns();
     for _ in rounds { let st2 = pg_simple(c); assert(st2 == pg::Status.Ok); }
     let ns = clock_ns() - t0;
+    report("simple_reads_per_query", (io_calls("syscr:") - r0) * 1.0 / rounds, "calls");
+    report("simple_writes_per_query", (io_calls("syscw:") - w0) * 1.0 / rounds, "calls");
     report("simple_select1_us", ns / 1000.0 / rounds, "us/query");
     report("simple_select1_qps", rounds * 1.0e9 / ns, "q/s");
     pg_close(c);
@@ -228,7 +250,11 @@ fn main() {
     let what = if a.len > 1 { a[1] } else { "all" };
     var n = 0;
     if a.len > 2 { for i in a[2].len { n = n * 10 + (a[2][i] - '0'); } }
-    if what == "connect" { let h = aukio::spawn(tasks, connect_bench { if n > 0 { n } else { 100 } }); aukio::run(tasks); aukio::take_result(tasks.a, h); }
+    if what == "connect" || what == "connect_cold" {
+        // `connect_cold` turns the salted-password cache off, so every login derives it (the first login of a program does).
+        if what == "connect_cold" { pg::scram_cache_set(false); }
+        let h = aukio::spawn(tasks, connect_bench { if n > 0 { n } else { 100 } }); aukio::run(tasks); aukio::take_result(tasks.a, h);
+    }
     if what == "simple" { let h = aukio::spawn(tasks, simple_bench { if n > 0 { n } else { 20000 } }); aukio::run(tasks); aukio::take_result(tasks.b, h); }
     if what == "exec" { let h = aukio::spawn(tasks, exec_bench { if n > 0 { n } else { 20000 } }); aukio::run(tasks); aukio::take_result(tasks.c, h); }
     if what == "decode" { let h = aukio::spawn(tasks, decode_bench { if n > 0 { n } else { 300 } }); aukio::run(tasks); aukio::take_result(tasks.d, h); }

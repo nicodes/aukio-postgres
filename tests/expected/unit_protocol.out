@@ -80,6 +80,15 @@ ok scram client final
 ok scram server signature
 ok scram rejects a wrong signature
 ok scram rejects an error
+ok scram continue, cache cold
+ok scram continue, cache warm
+ok warm login hit the cache once
+ok cached result is the same
+ok scram continue, other password
+ok other password missed
+ok scram continue, cache off
+ok same without the cache
+ok off does not hit
 ok nonce must extend ours
 ok nonce must be longer than ours
 ok iterations are capped

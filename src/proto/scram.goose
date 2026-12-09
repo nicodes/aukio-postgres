@@ -20,6 +20,98 @@ struct Scram {
     server_signature: u8[32],
 }
 
+// ---- The salted-password cache ----
+//
+// Deriving the salted password (PBKDF2 with the server's salt and iteration count, 4096 rounds by default) is 1.7 ms of
+// the 5 ms a login takes here, and a pool that reconnects, or a program that opens several connections as the same role,
+// repeats it for a result that does not change. The result is therefore remembered, for up to `SCRAM_CACHE_ENTRIES`
+// (password, salt, iterations) triples, and the next login with the same three skips the derivation.
+//
+// What is kept is the 32-byte salted password, which is what the client proof is made from: whoever reads it from the
+// process can log in to a server with that salt and iteration count, and nothing else (it is not the password, and PBKDF2
+// cannot be run backwards, but it is as good as the password for that server). That is the sensitivity of the password
+// itself, which each connection slot already holds in memory until the slot is freed; the cache adds the same secret for
+// the life of the process. An entry is found by a key, the HMAC-SHA-256 of the password, salt and iteration count under a
+// random key made once per process, so a dump of the cache alone does not show which password an entry belongs to. A wrong
+// entry cannot cause a login the server would not accept: the client proof and the server's signature are checked as
+// before, and a password or salt that changed has a different key. `scram_cache_set(false)` turns the cache off and
+// forgets it; `scram_cache_clear` forgets it without turning it off.
+
+// How many salted passwords the cache keeps; the oldest makes room for a new one.
+let SCRAM_CACHE_ENTRIES: i64 = 16;
+
+// One cache entry: the key and the salted password it stands for.
+struct SaltedPassword { key: u8[32], salted: u8[32] }
+
+var scram_cache:         SaltedPassword[..16] = [];
+var scram_cache_next:    i64                  = 0;
+var scram_cache_secret:  u8[32]               = [0; 32];
+var scram_cache_seeded:  bool                 = false;
+var scram_cache_enabled: bool                 = true;
+var scram_cache_hits:    i64                  = 0;
+
+// Gives the cache the 32 random bytes that key its entries; without them (or when it is off) every login derives. The
+// connection layer calls this before its first login.
+fn scram_cache_seed(random: const u8[:]) {
+    if scram_cache_seeded || random.len < 32 { return; }
+    for i in 32 { scram_cache_secret[i] = random[i]; }
+    scram_cache_seeded = true;
+}
+
+// Turns the cache on (the default) or off. Turning it off forgets every entry.
+fn scram_cache_set(on: bool) {
+    scram_cache_enabled = on;
+    if !on { scram_cache_clear(); }
+}
+
+// Forgets every entry and the key; the next login derives again and starts a new cache.
+fn scram_cache_clear() {
+    for e in 0..scram_cache.len {
+        for i in 32 {
+            scram_cache[e].key[i] = 0;
+            scram_cache[e].salted[i] = 0;
+        }
+    }
+    scram_cache.clear();
+    scram_cache_next = 0;
+    for i in 32 { scram_cache_secret[i] = 0; }
+    scram_cache_seeded = false;
+}
+
+// How many logins the cache has answered without deriving.
+fn scram_cache_hit_count() -> i64 {
+    return scram_cache_hits;
+}
+
+// The salted password for these three: from the cache when it has them, else derived (and remembered).
+fn scram_salted_password(password: const u8[:], salt: const u8[:], iterations: i64) -> u8[32] {
+    if !scram_cache_enabled || !scram_cache_seeded { return pbkdf2_sha256(password, salt, iterations); }
+    var message: u8[>..] = [];
+    message.append(password);
+    message.push(0);
+    message.append(salt);
+    message.push(0);
+    for i in 8 { message.push((iterations >> (56 - 8 * i)) as! u8); }
+    let key = hmac_sha256(scram_cache_secret[..], message[..]);
+    for e in 0..scram_cache.len {
+        var same: u8 = 0;
+        for i in 32 { same |= scram_cache[e].key[i] ^ key[i]; }
+        if same == 0 {
+            scram_cache_hits++;
+            return scram_cache[e].salted;
+        }
+    }
+    let salted = pbkdf2_sha256(password, salt, iterations);
+    let entry = SaltedPassword { key, salted };
+    if scram_cache.len < SCRAM_CACHE_ENTRIES {
+        scram_cache.push(entry);
+    } else {
+        scram_cache[scram_cache_next] = entry;
+        scram_cache_next = (scram_cache_next + 1) % SCRAM_CACHE_ENTRIES;
+    }
+    return salted;
+}
+
 // Starts an exchange with `random` (`SCRAM_NONCE_BYTES` fresh random bytes) and appends the client-first message to `out`.
 fn scram_start(s: Scram&, random: const u8[:], out: u8[>..]&) {
     s.nonce.clear();
@@ -80,7 +172,7 @@ fn scram_continue(s: Scram&, password: const u8[:], server_first: const u8[:], o
     auth.push(',');
     auth.append(without_proof[..]);
 
-    let salted = pbkdf2_sha256(password, salt[..], iterations);
+    let salted = scram_salted_password(password, salt[..], iterations);
     let client_key = hmac_sha256(salted[..], "Client Key");
     let stored_key = sha256(client_key[..]);
     let signature = hmac_sha256(stored_key[..], auth[..]);

@@ -243,6 +243,7 @@ fn pool_discard(p: Pool) {
             slots[i].q_list = 0;
             slots[i].q_passes = 0;
         }
+        detail_wipe_password(i);
         run_free(slots[i].sql);
         slots[i].sql_len = 0;
         slots[i].state = SLOT_FREE;

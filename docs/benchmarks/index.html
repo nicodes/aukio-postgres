@@ -81,9 +81,9 @@
 </section>
 <section>
   <h2 id="results">Results against tokio-postgres</h2>
-  <p>Measured on 2026-12-09 on the code of v0.3.0 (plus the Aukio v0.3.0 import change). A difference under about 5 percent is parity: it is smaller than the spread between runs.</p>
+  <p>Measured on 2026-12-09 on the code of v0.3.1. A difference under about 5 percent is parity: it is smaller than the spread between runs.</p>
   <div class="table-scroll"><table>
-    <thead><tr><th>Metric</th><th>0.2.0</th><th>0.3.0</th><th>tokio-postgres</th><th>Verdict</th></tr></thead>
+    <thead><tr><th>Metric</th><th>0.2.0</th><th>0.3.1</th><th>tokio-postgres</th><th>Verdict</th></tr></thead>
     <tbody>
       <tr><td>Memory of one connection that dropped its result (KB)</td><td>209</td><td>33.6</td><td>38.6</td><td>ahead</td></tr>
       <tr><td>Memory of a connection that keeps a 60 KB result (KB)</td><td>209</td><td>111</td><td>38.6</td><td>behind: the result is kept as received plus a cell table; <code>pg::result_free</code> drops it</td></tr>

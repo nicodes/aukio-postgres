@@ -43,6 +43,10 @@ fn encodings() {
     pg::describe_portal_message(out);
     pg::execute_message(out);
     check_hex("describe and execute", out[..], "4400000006500045000000090000000000");
+    out.clear();
+    pg::execute_rows_message(out, 1000);
+    pg::flush_message(out);
+    check_hex("execute with a row limit, flush", out[..], "450000000900000003e84800000004");
 }
 
 fn extended() {

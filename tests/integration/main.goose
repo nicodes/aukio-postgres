@@ -241,6 +241,53 @@ coro fn session() -> i64 yield aukio::Waits resume aukio::Event {
     check_status("board: around a player", l2, pg::Status.Ok);
     check_int("board: five neighbours", pg::rows(c), 5);
 
+    // A cursor: a result fetched in batches.
+    pg::fetch_size(c, 1000);
+    pg::sql(c, "SELECT g, md5(g::text) FROM generate_series(1, 2500) g");
+    let b1 = pg_exec(c);
+    check_status("cursor: first batch", b1, pg::Status.Ok);
+    check_int("cursor: first batch rows", pg::rows(c), 1000);
+    check("cursor: more rows wait", pg::has_more(c));
+    check("cursor: still connected", pg::connected(c));
+    check_text("cursor: first value", pg::text(c, 0, 0), "1");
+    check_text("cursor: column name", pg::column_name(c, 1), "md5");
+    pg::sql(c, "SELECT 1");
+    let busy = pg_exec(c);
+    check_status("cursor: another statement is refused", busy, pg::Status.Misuse);
+    let b2 = pg_fetch(c);
+    check_status("cursor: second batch", b2, pg::Status.Ok);
+    check_int("cursor: second batch rows", pg::rows(c), 1000);
+    check_text("cursor: second batch first value", pg::text(c, 0, 0), "1001");
+    check_text("cursor: its column", pg::column_name(c, 0), "g");
+    check("cursor: more rows wait again", pg::has_more(c));
+    let b3 = pg_fetch(c);
+    check_status("cursor: last batch", b3, pg::Status.Ok);
+    check_int("cursor: last batch rows", pg::rows(c), 500);
+    check_text("cursor: last value", pg::text(c, 499, 0), "2500");
+    check("cursor: nothing more", !pg::has_more(c));
+    check_text("cursor: tag of the last batch", pg::command_tag(c), "SELECT 500");
+    let b4 = pg_fetch(c);
+    check_status("cursor: fetch after the end", b4, pg::Status.Misuse);
+    pg::sql(c, "SELECT g FROM generate_series(1, 5000) g");
+    let e1 = pg_exec(c);
+    check_status("cursor: reopened", e1, pg::Status.Ok);
+    check("cursor: open again", pg::has_more(c));
+    let e2 = pg_fetch_close(c);
+    check_status("cursor: closed early", e2, pg::Status.Ok);
+    check("cursor: closed", !pg::has_more(c));
+    pg::sql(c, "SELECT 1 / (g - 1500) FROM generate_series(1, 3000) g");
+    let f1 = pg_exec(c);
+    check_status("cursor: first batch before the error", f1, pg::Status.Ok);
+    let f2 = pg_fetch(c);
+    check_status("cursor: the error arrives with the batch", f2, pg::Status.Server);
+    check_text("cursor: sqlstate", pg::error_sqlstate(c), "22012");
+    check("cursor: no cursor after an error", !pg::has_more(c));
+    pg::fetch_size(c, 0);
+    pg::sql(c, "SELECT 7");
+    let after = pg_exec(c);
+    check_status("cursor: usable after an error", after, pg::Status.Ok);
+    check_text("cursor: answer", pg::text(c, 0, 0), "7");
+
     // Limits against a real server.
     pg::sql(c, "SELECT g, md5(g::text), g * 2 FROM generate_series(1, 1000) g");
     let big = pg_exec(c);

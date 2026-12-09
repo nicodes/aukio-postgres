@@ -84,6 +84,34 @@ ok board: columns
 ok board: sorted by score
 ok board: around a player
 ok board: five neighbours
+ok cursor: first batch
+ok cursor: first batch rows
+ok cursor: more rows wait
+ok cursor: still connected
+ok cursor: first value
+ok cursor: column name
+ok cursor: another statement is refused
+ok cursor: second batch
+ok cursor: second batch rows
+ok cursor: second batch first value
+ok cursor: its column
+ok cursor: more rows wait again
+ok cursor: last batch
+ok cursor: last batch rows
+ok cursor: last value
+ok cursor: nothing more
+ok cursor: tag of the last batch
+ok cursor: fetch after the end
+ok cursor: reopened
+ok cursor: open again
+ok cursor: closed early
+ok cursor: closed
+ok cursor: first batch before the error
+ok cursor: the error arrives with the batch
+ok cursor: sqlstate
+ok cursor: no cursor after an error
+ok cursor: usable after an error
+ok cursor: answer
 ok limits: a thousand rows
 ok limits: rows
 ok limits: last value

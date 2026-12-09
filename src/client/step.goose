@@ -138,8 +138,17 @@ fn detail_exec_step(c: Conn, f: Frame) -> Step {
         } else {
             detail_cut(slots[c.index].tag, body[..end], 63);
         }
+        // A batched exchange ends with a Flush: the Sync that closes it goes out now.
+        if slots[c.index].cursor_mode { slots[c.index].need_sync = true; }
+    } else if f.kind == KIND_PORTAL_SUSPENDED {
+        // The batch is full and the portal stays open (only a batched exchange asks for it; elsewhere it is ignored).
+        if slots[c.index].cursor_mode {
+            slots[c.index].suspended = true;
+            step.done = true;
+        }
     } else if f.kind == KIND_ERROR {
         if !detail_server_error(c, body) { step.status = Status.Protocol; }
+        if slots[c.index].cursor_mode { slots[c.index].need_sync = true; }
     } else if f.kind == KIND_READY {
         let t, ok = parse_ready(body);
         if !ok { step.status = Status.Protocol; } else { slots[c.index].transaction = t; step.done = true; }
@@ -149,7 +158,7 @@ fn detail_exec_step(c: Conn, f: Frame) -> Step {
             slots[c.index].prep_pending = -1;
         }
     } else if f.kind == KIND_BIND_COMPLETE || f.kind == KIND_CLOSE_COMPLETE || f.kind == KIND_NO_DATA
-        || f.kind == KIND_PORTAL_SUSPENDED || f.kind == KIND_EMPTY_QUERY || f.kind == KIND_PARAMETER_DESCRIPTION {
+        || f.kind == KIND_EMPTY_QUERY || f.kind == KIND_PARAMETER_DESCRIPTION {
         // Nothing to keep.
     } else if !detail_async(c, f.kind, body) {
         step.status = Status.Protocol;
@@ -192,6 +201,9 @@ fn detail_begin_op(c: Conn, need_sql: bool) -> Status {
     slots[c.index].tag.clear();
     slots[c.index].tx_len = 0;
     slots[c.index].prep_pending = -1;
+    slots[c.index].suspended = false;
+    slots[c.index].need_sync = false;
+    slots[c.index].cursor_mode = false;
     return Status.Ok;
 }
 
@@ -251,10 +263,62 @@ fn detail_prepared_exchange(c: Conn) {
         bind_named_message(scratch, name[..], slots[c.index].params);
     }
     describe_portal_message(scratch);
-    execute_message(scratch);
-    sync_message(scratch);
+    detail_execute_tail(c);
     params_clear(slots[c.index].params);
     detail_send(c.index);
+}
+
+// Ends the exchange being built: an Execute for all rows and a Sync, or an Execute for one batch and a Flush when the
+// connection fetches in batches (the Sync comes after the last batch).
+fn detail_execute_tail(c: Conn) {
+    if slots[c.index].fetch_rows > 0 {
+        execute_rows_message(scratch, slots[c.index].fetch_rows);
+        flush_message(scratch);
+        slots[c.index].cursor_mode = true;
+    } else {
+        execute_message(scratch);
+        sync_message(scratch);
+        slots[c.index].cursor_mode = false;
+    }
+}
+
+// Builds the Execute and Flush of the next batch of an open cursor. `Status.Misuse` when no cursor is open.
+fn detail_begin_fetch(c: Conn) -> Status {
+    detail_check(c);
+    if slots[c.index].state != SLOT_CURSOR { return Status.Misuse; }
+    results_clear_rows(slots[c.index].results);
+    slots[c.index].suspended = false;
+    slots[c.index].notice_len = 0;
+    slots[c.index].notices = 0;
+    scratch.clear();
+    execute_rows_message(scratch, slots[c.index].fetch_rows);
+    flush_message(scratch);
+    detail_send(c.index);
+    return Status.Ok;
+}
+
+// Builds the Sync that closes an open cursor early. `Status.Misuse` when no cursor is open.
+fn detail_begin_close_cursor(c: Conn) -> Status {
+    detail_check(c);
+    if slots[c.index].state != SLOT_CURSOR { return Status.Misuse; }
+    slots[c.index].suspended = false;
+    slots[c.index].cursor_mode = false;
+    scratch.clear();
+    sync_message(scratch);
+    detail_send(c.index);
+    return Status.Ok;
+}
+
+// When the batched exchange ended (CommandComplete) or failed, builds the Sync that closes it into the send buffer and
+// says so.
+fn detail_take_sync(c: Conn) -> bool {
+    if !slots[c.index].need_sync { return false; }
+    slots[c.index].need_sync = false;
+    slots[c.index].cursor_mode = false;
+    scratch.clear();
+    sync_message(scratch);
+    detail_send(c.index);
+    return true;
 }
 
 // Builds the extended exchange for the loaded SQL and parameters into the send buffer, preparing nothing on the server.
@@ -262,8 +326,7 @@ fn detail_exec_exchange(c: Conn) {
     parse_message(scratch, detail_sql(c.index), slots[c.index].params);
     bind_message(scratch, slots[c.index].params);
     describe_portal_message(scratch);
-    execute_message(scratch);
-    sync_message(scratch);
+    detail_execute_tail(c);
     params_clear(slots[c.index].params);
     detail_send(c.index);
 }

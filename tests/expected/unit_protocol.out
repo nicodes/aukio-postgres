@@ -7,6 +7,7 @@ ok sync and terminate
 ok cancel request
 ok sasl initial
 ok describe and execute
+ok execute with a row limit, flush
 ok add i64
 ok add text
 ok add null

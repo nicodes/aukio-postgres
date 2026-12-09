@@ -247,8 +247,20 @@ fn describe_portal_message<B>(out: B&) {
 
 // Appends an Execute ('E') of the unnamed portal with no row limit.
 fn execute_message<B>(out: B&) {
+    execute_rows_message(out, 0);
+}
+
+// Appends an Execute ('E') of the unnamed portal that returns at most `max_rows` rows (0: all of them). When more rows
+// are left the server answers PortalSuspended and the portal stays open for another Execute, until a Sync.
+fn execute_rows_message<B>(out: B&, max_rows: i64) {
     let at = detail_begin(out, 'E');
     detail_put_cstr(out, "");
-    detail_put_i32(out, 0);
+    detail_put_i32(out, max_rows);
+    detail_end(out, at, true);
+}
+
+// Appends a Flush ('H'): the server sends what it has so far, without ending the exchange as a Sync does.
+fn flush_message<B>(out: B&) {
+    let at = detail_begin(out, 'H');
     detail_end(out, at, true);
 }

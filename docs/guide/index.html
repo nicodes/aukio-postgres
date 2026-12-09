@@ -31,6 +31,7 @@
 <a href="#connect">Connecting</a>
 <a href="#simple">Scripts and the simple protocol</a>
 <a href="#extended">Typed parameters</a>
+<a href="#prepared">Prepared statements</a>
 <a href="#results">Reading results</a>
 <a href="#limits">Limits</a></div></details>
       <details open><summary>Errors and transactions</summary><div class="on-page-subsections" role="group" aria-label="Errors and transactions topics"><a href="#errors">Server errors</a>
@@ -95,6 +96,8 @@
   <p><code>pg::sql(c, text)</code> sets the statement, up to 4096 bytes. <code>pg_simple(c)</code> sends it as a simple query, so it may hold several statements separated by semicolons, which is how to run a migration script. There are no parameters. The result of the last statement is kept, and <code>pg::command_tag</code> returns its tag, such as <code>CREATE INDEX</code>.</p>
   <h3 id="extended">Typed parameters</h3>
   <p><code>pg_exec(c)</code> runs the statement through the extended protocol with the values you bound: <code>pg::bind_text</code>, <code>bind_i64</code>, <code>bind_i32</code>, <code>bind_bool</code>, <code>bind_f64</code>, <code>bind_bytes</code> and <code>bind_null</code>, in the order of <code>$1</code>, <code>$2</code>, and so on, and <code>pg::bind_typed</code> for any other type as text with its OID. Values travel as parameters, never inside the SQL, so quotes and backslashes need no escaping. At most 32 parameters of 8192 bytes in all. The bound values are used by one <code>pg_exec</code> and then forgotten, so bind them again for the next run; <code>pg::clear_params</code> drops them early.</p>
+  <h3 id="prepared">Prepared statements</h3>
+  <p><code>pg_exec_prepared(c)</code> is <code>pg_exec</code> for a statement you run again and again. The first call on a connection sends Parse, Bind, Describe, Execute and Sync; the next calls with the same SQL text and parameter types send only Bind, Describe, Execute and Sync, so the server skips parsing and planning analysis and the client sends fewer bytes. Each connection keeps up to eight statements prepared (the oldest makes room, closed on the server) and a pooled connection keeps them between checkouts. Results and errors are the same as <code>pg_exec</code>. A statement the server refused is not remembered.</p>
   <h3 id="results">Reading results</h3>
   <p>After <code>Ok</code>, <code>pg::rows</code> and <code>pg::columns</code> give the shape, <code>pg::column_name</code> and <code>pg::column_index</code> the names and <code>pg::column_type</code> the type OID. <code>pg::text(c, row, col)</code> returns a cell as text. <code>pg::get_i64</code>, <code>get_f64</code> and <code>get_bool</code> return the value and whether the cell was a valid, non-NULL value of that type, and <code>pg::get_bytes</code> appends a <code>bytea</code> cell to a buffer you own. <code>pg::is_null</code> tells NULL from an empty string. Reading a row or column outside the result stops the program with a message. <code>pg::rows_affected</code> reads the count from the tag of an INSERT, UPDATE or DELETE.</p>
   <h3 id="limits">Limits</h3>
@@ -117,7 +120,7 @@
 <section>
   <h2 id="pooling">The pool</h2>
   <h3 id="pool">Sharing connections</h3>
-  <p><code>pg::pool(size, addr, user, database, password)</code> reserves that many consecutive slots. A task takes one with <code>pg_acquire(pool)</code>, which connects it if needed and waits when all are lent (polling every 2 ms, so the call can run inside a Puffin handler), and returns a <code>pg::Acquired</code> with a status and the handle. When it is done it calls <code>pg::release(c)</code>. A connection released in the middle of a transaction, or one that failed, is closed and reconnects on the next acquire, so one task's state never leaks into the next. <code>pg_pool_close</code> says goodbye on every idle connection when the work is over, and <code>pg::pool_discard</code> gives the slots back. Acquiring is first come, first served.</p>
+  <p><code>pg::pool(size, addr, user, database, password)</code> reserves that many consecutive slots. A task takes one with <code>pg_acquire(pool)</code>, which connects it if needed and waits when all are lent, and returns a <code>pg::Acquired</code> with a status and the handle. When it is done it calls <code>pg::release(c)</code>. A connection released in the middle of a transaction, or one that failed, is closed and reconnects on the next acquire, so one task's state never leaks into the next. <code>pg_pool_close</code> says goodbye on every idle connection when the work is over, and <code>pg::pool_discard</code> gives the slots back. Acquiring is first come, first served.</p>
 </section>
 <section>
   <h2 id="testing">Testing your code</h2>

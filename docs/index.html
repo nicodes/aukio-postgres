@@ -90,7 +90,7 @@ the leaderboard had 3 rows</pre></figure>
     <p>Version 0.1 speaks the PostgreSQL version 3 protocol over plain TCP, on Linux and macOS, on Aukio's runtime. It has no TLS: connect over a trusted network, a tunnel or a local socket proxy. The API will change.</p>
     <dl>
       <dt>Logins</dt><dd>Trust, cleartext password, md5 and SCRAM-SHA-256, the method PostgreSQL has used by default since version 14. The SCRAM exchange refuses a server that does not prove it knows the password.</dd>
-      <dt>Queries</dt><dd><code>pg_simple</code> runs a script of statements; <code>pg_exec</code> runs one statement with up to 32 typed parameters through the extended protocol, so values are never pasted into SQL.</dd>
+      <dt>Queries</dt><dd><code>pg_simple</code> runs a script of statements; <code>pg_exec</code> runs one statement with up to 32 typed parameters through the extended protocol, so values are never pasted into SQL; <code>pg_exec_prepared</code> parses a repeated statement once per connection.</dd>
       <dt>Results</dt><dd>Rows and columns in fixed storage, read as text or with <code>pg::get_i64</code>, <code>pg::get_f64</code>, <code>pg::get_bool</code> and <code>pg::get_bytes</code>. NULL is its own answer. Errors carry the SQLSTATE, message, detail and constraint.</dd>
       <dt>Transactions</dt><dd><code>pg_begin</code>, <code>pg_commit</code> and <code>pg_rollback</code>, and <code>pg::transaction_status</code> to see whether a block failed.</dd>
       <dt>Deadlines and cancellation</dt><dd><code>pg_exec_within</code> stops waiting after a number of milliseconds and sends a cancel request on a second connection, then the connection is usable again after <code>pg_connect</code>.</dd>

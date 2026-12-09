@@ -1,4 +1,4 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: f74d89cac5cee9783c0768c9e9a67c9bcc3c9f5373e9e7200b79e4a7a76eba4f -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 699080b3d30cdf7e634c854f8ae923eba7db23f8a7082741c77bc7229195658e -->
 
 # aukio-postgres
 
@@ -61,7 +61,7 @@ coro fn top_scores(addr: aukio::Addr) -> i64 yield aukio::Waits resume aukio::Ev
 }
 ```
 
-Use `pg_simple` for scripts, `pg_begin`, `pg_commit` and `pg_rollback` for transactions, `pg_exec_within` for a deadline that also cancels the statement on the server, and `pg::pool` with `pg_acquire` and `pg::release` to share connections between tasks. The [guides](https://nicodes.github.io/aukio-postgres/guide/) and the [API reference](https://nicodes.github.io/aukio-postgres/api/) cover the rest.
+Use `pg_simple` for scripts, `pg_begin`, `pg_commit` and `pg_rollback` for transactions, `pg_exec_prepared` for a statement you repeat (parsed once per connection), `pg_exec_within` for a deadline that also cancels the statement on the server, and `pg::pool` with `pg_acquire` and `pg::release` to share connections between tasks. The [guides](https://nicodes.github.io/aukio-postgres/guide/) and the [API reference](https://nicodes.github.io/aukio-postgres/api/) cover the rest.
 
 ## Commands
 

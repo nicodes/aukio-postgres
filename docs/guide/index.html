@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a fair pool, with small per-connection memory.">
   <meta name="theme-color" content="#101419">
   <meta property="og:title" content="Guides · aukio-postgres">
-  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a fair pool, with small per-connection memory.">
 
   <title>Guides · aukio-postgres</title>
   <link rel="canonical" href="https://nicodes.github.io/aukio-postgres/guide/">
@@ -20,7 +20,7 @@
   <header class="masthead">
     <div class="wrap masthead-inner">
       <a class="brand" href="../" aria-label="aukio-postgres home"><span class="brand-icon" aria-hidden="true">a</span>aukio-postgres</a>
-      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guide/" aria-current="page">Guides</a><a href="../api/">API</a><a href="../commands/">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guide/" aria-current="page">Guides</a><a href="../api/">API</a><a href="../benchmarks/">Benchmarks</a><a href="../commands/">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
     </div>
   </header>
   <main id="main">
@@ -33,14 +33,15 @@
 <a href="#extended">Typed parameters</a>
 <a href="#prepared">Prepared statements</a>
 <a href="#results">Reading results</a>
-<a href="#limits">Limits</a></div></details>
+<a href="#limits">Limits</a>
+<a href="#large">Large results</a></div></details>
       <details open><summary>Errors and transactions</summary><div class="on-page-subsections" role="group" aria-label="Errors and transactions topics"><a href="#errors">Server errors</a>
 <a href="#transactions">Transactions</a>
 <a href="#unexpected">An unexpected server</a></div></details>
       <details open><summary>Deadlines and cancellation</summary><div class="on-page-subsections" role="group" aria-label="Deadlines and cancellation topics"><a href="#deadlines">Giving up on a query</a></div></details>
       <details open><summary>The pool</summary><div class="on-page-subsections" role="group" aria-label="The pool topics"><a href="#pooling">Sharing connections</a></div></details>
       <details open><summary>Testing your code</summary><div class="on-page-subsections" role="group" aria-label="Testing your code topics"><a href="#testing">Simulation and integration</a></div></details>
-      <details open><summary>Things to know</summary><div class="on-page-subsections" role="group" aria-label="Things to know topics"><a href="#notes">Limitations in 0.1</a></div></details>
+      <details open><summary>Things to know</summary><div class="on-page-subsections" role="group" aria-label="Things to know topics"><a href="#notes">Limitations in 0.3</a></div></details>
     </nav>
   </aside>
   <article class="article">
@@ -88,20 +89,22 @@
 <section>
   <h2 id="basics">Connecting and querying</h2>
   <h3 id="handles">Connections are handles</h3>
-  <p><code>pg::connection()</code> takes a free slot from a fixed array and returns a <code>pg::Conn</code>, a small value you can pass to any coroutine. All state lives in the slot: the receive and send buffers, the statement text, the bound parameters and the last result. Nothing allocates while a query runs. <code>pg::free</code> gives the slot back. A handle that was freed, or never made, stops the program with a message when you use it (<code>a closed or empty connection was used</code>) instead of reaching another connection.</p>
+  <p><code>pg::connection()</code> takes a free slot from the connection array and returns a <code>pg::Conn</code>, a small value you can pass to any coroutine. All state lives in the slot and in buffers the slot owns: the receive and send buffers, the statement text, the bound parameters and the last result. A slot is about a kilobyte; its buffers come from two shared pools, are allocated when first needed and grow to what the data needs, so an idle connection holds about 10 KB and one that has read a large result holds that result until you release it (<code>pg::result_free</code>, or <code>pg::release</code> for a pooled connection). <code>pg::free</code> gives everything back. Nothing is allocated from the system while a query runs once the pools have grown to the program's working set. A handle that was freed, or never made, stops the program with a message when you use it (<code>a closed or empty connection was used</code>) instead of reaching another connection.</p>
   <h3 id="connect">Connecting</h3>
   <p>Set the server with <code>pg::server(c, aukio::localhost_v4(5432))</code> or <code>aukio::parse_addr("10.0.0.7:5432")</code> and the login with <code>pg::login(c, user, database, password)</code>, then run <code>pg_connect(c)</code>. It opens the socket, sends the startup message and answers the server's password request: trust, cleartext, md5 or SCRAM-SHA-256. It returns a <code>pg::Status</code>. <code>pg::application</code> sets the name shown in <code>pg_stat_activity</code>. Names are limited to 63 bytes and the password to 127.</p>
-  <p>The status says what went wrong: <code>Ok</code>, <code>Server</code> (an ErrorResponse; read it with <code>pg::error_sqlstate</code> and <code>pg::error_message</code>), <code>Io</code> (the network failed; <code>pg::io_error</code> has the reason), <code>Protocol</code> (the server broke the protocol), <code>Auth</code> (the login could not be completed, for example a method that is not supported or a server that failed SCRAM verification), <code>TooLarge</code> (a message or result exceeded a fixed buffer), <code>Closed</code> (the server hung up), <code>Cancelled</code>, <code>TimedOut</code> and <code>Misuse</code> (the call does not fit the connection's state, such as a query before connecting).</p>
+  <p>The status says what went wrong: <code>Ok</code>, <code>Server</code> (an ErrorResponse; read it with <code>pg::error_sqlstate</code> and <code>pg::error_message</code>), <code>Io</code> (the network failed; <code>pg::io_error</code> has the reason), <code>Protocol</code> (the server broke the protocol), <code>Auth</code> (the login could not be completed, for example a method that is not supported or a server that failed SCRAM verification), <code>TooLarge</code> (a result went past <code>pg::result_limit</code>, or one message past 64 MiB), <code>Closed</code> (the server hung up), <code>Cancelled</code>, <code>TimedOut</code> and <code>Misuse</code> (the call does not fit the connection's state, such as a query before connecting).</p>
   <h3 id="simple">Scripts and the simple protocol</h3>
-  <p><code>pg::sql(c, text)</code> sets the statement, up to 4096 bytes. <code>pg_simple(c)</code> sends it as a simple query, so it may hold several statements separated by semicolons, which is how to run a migration script. There are no parameters. The result of the last statement is kept, and <code>pg::command_tag</code> returns its tag, such as <code>CREATE INDEX</code>.</p>
+  <p><code>pg::sql(c, text)</code> sets the statement, up to 16 MiB. <code>pg_simple(c)</code> sends it as a simple query, so it may hold several statements separated by semicolons, which is how to run a migration script. There are no parameters. The result of the last statement is kept, and <code>pg::command_tag</code> returns its tag, such as <code>CREATE INDEX</code>.</p>
   <h3 id="extended">Typed parameters</h3>
-  <p><code>pg_exec(c)</code> runs the statement through the extended protocol with the values you bound: <code>pg::bind_text</code>, <code>bind_i64</code>, <code>bind_i32</code>, <code>bind_bool</code>, <code>bind_f64</code>, <code>bind_bytes</code> and <code>bind_null</code>, in the order of <code>$1</code>, <code>$2</code>, and so on, and <code>pg::bind_typed</code> for any other type as text with its OID. Values travel as parameters, never inside the SQL, so quotes and backslashes need no escaping. At most 32 parameters of 8192 bytes in all. The bound values are used by one <code>pg_exec</code> and then forgotten, so bind them again for the next run; <code>pg::clear_params</code> drops them early.</p>
+  <p><code>pg_exec(c)</code> runs the statement through the extended protocol with the values you bound: <code>pg::bind_text</code>, <code>bind_i64</code>, <code>bind_i32</code>, <code>bind_bool</code>, <code>bind_f64</code>, <code>bind_bytes</code> and <code>bind_null</code>, in the order of <code>$1</code>, <code>$2</code>, and so on, and <code>pg::bind_typed</code> for any other type as text with its OID. Values travel as parameters, never inside the SQL, so quotes and backslashes need no escaping. At most 65,535 parameters and 16 MiB of them in all. The bound values are used by one <code>pg_exec</code> and then forgotten, so bind them again for the next run; <code>pg::clear_params</code> drops them early.</p>
   <h3 id="prepared">Prepared statements</h3>
   <p><code>pg_exec_prepared(c)</code> is <code>pg_exec</code> for a statement you run again and again. The first call on a connection sends Parse, Bind, Describe, Execute and Sync; the next calls with the same SQL text and parameter types send only Bind, Describe, Execute and Sync, so the server skips parsing and planning analysis and the client sends fewer bytes. Each connection keeps up to eight statements prepared (the oldest makes room, closed on the server) and a pooled connection keeps them between checkouts. Results and errors are the same as <code>pg_exec</code>. A statement the server refused is not remembered.</p>
   <h3 id="results">Reading results</h3>
   <p>After <code>Ok</code>, <code>pg::rows</code> and <code>pg::columns</code> give the shape, <code>pg::column_name</code> and <code>pg::column_index</code> the names and <code>pg::column_type</code> the type OID. <code>pg::text(c, row, col)</code> returns a cell as text. <code>pg::get_i64</code>, <code>get_f64</code> and <code>get_bool</code> return the value and whether the cell was a valid, non-NULL value of that type, and <code>pg::get_bytes</code> appends a <code>bytea</code> cell to a buffer you own. <code>pg::is_null</code> tells NULL from an empty string. Reading a row or column outside the result stops the program with a message. <code>pg::rows_affected</code> reads the count from the tag of an INSERT, UPDATE or DELETE.</p>
   <h3 id="limits">Limits</h3>
-  <p>Everything is fixed in size, so the limits are the contract: a result holds up to 64 columns, 4096 cells and 65,536 bytes of cell data; a column name is limited to 1024 bytes, and a single server message to 32,768 bytes. A result that does not fit is kept up to the limit, <code>pg::truncated</code> says so, the rest is read and discarded, the connection stays usable and the status is <code>TooLarge</code>. A single message bigger than the receive buffer cannot be skipped safely, so the connection is closed. Page with <code>LIMIT</code> and <code>OFFSET</code>, or a keyset, when a table is bigger than that.</p>
+  <p>Buffers grow with the data, so the limits are high and few: a result holds up to 1664 columns (PostgreSQL's own limit) and 256 MiB of row data by default, which <code>pg::result_limit(c, bytes)</code> changes per connection; a single server message may be 64 MiB; SQL text and bound parameters 16 MiB each, at most 65,535 parameters. A result that goes past its limit is kept up to the limit, <code>pg::truncated</code> says so, the rest is read and discarded, the connection stays usable and the status is <code>TooLarge</code>. A single message bigger than 64 MiB cannot be skipped safely, so the connection is closed.</p>
+  <h3 id="large">Large results</h3>
+  <p>A connection keeps its last result until the next query. To let go of the memory of a big one at once, call <code>pg::result_free(c)</code>; a pooled connection frees any result above 4 KB when it is released, and <code>pg::trim_memory()</code> returns freed pages to the operating system. To read a result that is bigger than you want to hold, set <code>pg::fetch_size(c, 1000)</code> before <code>pg_exec</code> or <code>pg_exec_prepared</code>: it returns the first 1000 rows, <code>pg::has_more(c)</code> says whether the statement has more, and <code>pg_fetch(c)</code> brings the next batch in place of the last one. <code>pg_fetch_close(c)</code> ends the cursor early. While a cursor is open the connection is the cursor's: another statement answers <code>Misuse</code>. An error in a later batch is reported by <code>pg_fetch</code> as <code>Server</code>, and the connection is idle again.</p>
 </section>
 <section>
   <h2 id="errors">Errors and transactions</h2>
@@ -120,7 +123,7 @@
 <section>
   <h2 id="pooling">The pool</h2>
   <h3 id="pool">Sharing connections</h3>
-  <p><code>pg::pool(size, addr, user, database, password)</code> reserves that many consecutive slots. A task takes one with <code>pg_acquire(pool)</code>, which connects it if needed and waits when all are lent, and returns a <code>pg::Acquired</code> with a status and the handle. When it is done it calls <code>pg::release(c)</code>. A connection released in the middle of a transaction, or one that failed, is closed and reconnects on the next acquire, so one task's state never leaks into the next. <code>pg_pool_close</code> says goodbye on every idle connection when the work is over, and <code>pg::pool_discard</code> gives the slots back. Acquiring is first come, first served.</p>
+  <p><code>pg::pool(size, addr, user, database, password)</code> reserves that many consecutive slots. A task takes one with <code>pg_acquire(pool)</code>, which connects it if needed and waits when all are lent, and returns a <code>pg::Acquired</code> with a status and the handle. When it is done it calls <code>pg::release(c)</code>. A connection released in the middle of a transaction, or one that failed, is closed and reconnects on the next acquire, so one task's state never leaks into the next. <code>pg_pool_close</code> says goodbye on every idle connection when the work is over, and <code>pg::pool_discard</code> gives the slots back. Acquiring is fair: a task that finds every connection lent takes a place in line, and a connection given back goes to the task that has waited longest. <code>pg_acquire_within(pool, ms)</code> gives up after that many milliseconds with <code>TimedOut</code> and leaves the line at once. A task dropped by a plain <code>aukio_timeout</code> around <code>pg_acquire</code> is skipped by the line after 20 milliseconds, so use <code>pg_acquire_within</code> when you need a deadline. At most 1024 tasks may wait for one pool.</p>
 </section>
 <section>
   <h2 id="testing">Testing your code</h2>
@@ -129,12 +132,13 @@
 </section>
 <section>
   <h2 id="notes">Things to know</h2>
-  <h3 id="limitations">Limitations in 0.1</h3>
+  <h3 id="limitations">Limitations in 0.3</h3>
   <ul>
-    <li>There is no TLS in 0.1. Do not send passwords over an untrusted network.</li>
+    <li>There is no TLS in 0.3. Do not send passwords over an untrusted network.</li>
     <li>SCRAM uses no channel binding, and the client accepts only SCRAM-SHA-256, md5 and cleartext (and trust).</li>
-    <li>Results come back in text format. Binary format and COPY are not supported; a server that asks for COPY ends the operation with <code>Protocol</code>.</li>
-    <li>The connection array and its buffers are global, so they live as long as the program and need no allocator.</li>
+    <li>Results come back in text format. Binary format (measured: it does not speed this client up on a 1000-row query, so it is not planned for 0.3) and COPY are not supported; a server that asks for COPY ends the operation with <code>Protocol</code>.</li>
+    <li>The connection array and the buffer pools are global, so they live as long as the program and need no allocator. Freed buffers are reused but the pools never shrink on their own; <code>pg::trim_memory()</code> hands the pages back.</li>
+    <li>The salted password of a SCRAM login is cached in memory (16 entries, keyed under a per-process secret) so that a pool reconnecting to the same server and role skips the 1.2 ms key derivation. It is as sensitive as the password every connection already holds. <code>pg::scram_cache_set(false)</code> turns it off and wipes it.</li>
   </ul>
 </section>
 

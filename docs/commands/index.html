@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+  <meta name="description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a fair pool, with small per-connection memory.">
   <meta name="theme-color" content="#101419">
   <meta property="og:title" content="Commands · aukio-postgres">
-  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a pool, in fixed memory.">
+  <meta property="og:description" content="A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a fair pool, with small per-connection memory.">
 
   <title>Commands · aukio-postgres</title>
   <link rel="canonical" href="https://nicodes.github.io/aukio-postgres/commands/">
@@ -20,7 +20,7 @@
   <header class="masthead">
     <div class="wrap masthead-inner">
       <a class="brand" href="../" aria-label="aukio-postgres home"><span class="brand-icon" aria-hidden="true">a</span>aukio-postgres</a>
-      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guide/">Guides</a><a href="../api/">API</a><a href="../commands/" aria-current="page">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../guide/">Guides</a><a href="../api/">API</a><a href="../benchmarks/">Benchmarks</a><a href="../commands/" aria-current="page">Commands</a><a href="https://github.com/nicodes/aukio-postgres">GitHub</a></nav>
     </div>
   </header>
   <main id="main">
@@ -115,7 +115,7 @@
     <dt id="no-tls">The server requires SSL</dt>
     <dd>0.1 has no TLS. Allow a plain connection for the client's address, or connect through a tunnel.</dd>
     <dt id="too-large">The status is TooLarge</dt>
-    <dd>A result or message exceeded a fixed buffer. See the limits in the guide, and fetch fewer rows or columns per query.</dd>
+    <dd>A result went past <code>pg::result_limit</code>, or one message past 64 MiB. See the limits in the guide, and fetch in batches with <code>pg::fetch_size</code>.</dd>
   </dl>
 </section>
 

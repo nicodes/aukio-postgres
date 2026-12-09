@@ -167,6 +167,19 @@ fn detail_exec_step(c: Conn, f: Frame) -> Step {
     return step;
 }
 
+// Handles every complete message in the receive buffer, one after the other, until the buffer holds only part of one or
+// a message ends the operation (or asks for a Sync, or is a violation). A long result then costs one pass through this loop
+// per read, not one trip through the coroutine per row.
+fn detail_exec_batch(c: Conn) -> Step {
+    var step = Step { Status.Ok, false, false };
+    loop {
+        let f = rx_next(slots[c.index].rx);
+        if f.status != FrameStatus.Complete { return step; }
+        step = detail_exec_step(c, f);
+        if step.status != Status.Ok || step.done || slots[c.index].need_sync { return step; }
+    }
+}
+
 // How a finished exchange reads to the caller: a server error first, then a result that did not fit.
 fn detail_outcome(c: Conn) -> Status {
     if slots[c.index].failed { return Status.Server; }

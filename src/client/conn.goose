@@ -83,7 +83,7 @@ coro fn pg_detail_run(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio
     loop {
         let m = pg_detail_message(c);
         if m != pg::Status.Ok { return pg::detail_fail(c, m); }
-        let step = pg::detail_exec_step(c, pg::rx_next(pg::slots[c.index].rx));
+        let step = pg::detail_exec_batch(c);
         if step.status != pg::Status.Ok { return pg::detail_fail(c, step.status); }
         if step.done {
             pg::slots[c.index].state = if pg::slots[c.index].suspended { pg::SLOT_CURSOR } else { pg::SLOT_IDLE };

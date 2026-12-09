@@ -120,7 +120,8 @@ ok transaction: commit
 ok transaction: commit tag
 ok transaction: committed
 ok misuse: simple query with parameters
-ok misuse: sql too long
+ok long sql text is accepted
+ok sql with a zero byte is refused
 ok limits: three hundred rows
 ok limits: all rows kept
 ok limits: last row

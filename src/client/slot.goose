@@ -3,17 +3,17 @@ import os;
 
 // Where connections live. Goose has no heap, so every connection is a `Slot` in one global array, and the application
 // holds a flat `Conn` handle: an index and a generation, so a handle to a freed slot is caught instead of reaching
-// another connection. All buffers are fixed in size and sit inside the slot; the limits are the constants below and in
-// the protocol layer (`RX_BYTES`, `MAX_PARAMS`, `PARAM_BYTES`, `MAX_COLUMNS`, `MAX_CELLS`, `RESULT_BYTES`).
+// another connection. A slot is small (about a kilobyte); its buffers (receive, send, SQL text, parameters, result, error
+// text) are `Run`s in the shared pools of src/mem.goose, allocated when first needed and grown as far as the data needs, up
+// to the limits in the constants below and in the protocol layer (`RX_BYTES`, `MAX_PARAMS`, `PARAM_BYTES`, `MAX_COLUMNS`,
+// `RESULT_BYTES`).
 //
 // Every coroutine of the connection layer takes only a `Conn`, because a frame that holds a slice of a string literal and
 // slices of a global cannot be returned by a combinator (Goose draft 41), which `aukio_timeout` is. The text of a query
 // is therefore loaded with `pg::sql` before the coroutine runs, and parameters with the `pg::bind_*` functions.
 
 // The largest SQL text of one statement.
-let SQL_BYTES: i64 = 4096;
-// The size of the send buffer: enough for the biggest extended-protocol exchange `SQL_BYTES` and `PARAM_BYTES` allow.
-let TX_BYTES: i64 = 16384;
+let SQL_BYTES: i64 = 16777216;
 // The longest user name, database name, application name and password the login stores.
 let NAME_LIMIT: i64 = 63;
 // The longest password `pg::login` accepts, in bytes.
@@ -79,9 +79,11 @@ struct Slot {
     database:    u8[..63],
     application: u8[..63],
     password:    u8[..127],
-    sql:         u8[..4096],
+    sql:         Run,
+    sql_len:     i64,
     params:      Params,
-    tx:          u8[..16384],
+    tx:          Run,
+    tx_len:      i64,
     rx:          Rx,
     results:     Results,
     scram:       Scram,
@@ -94,11 +96,13 @@ struct Slot {
     // The first ErrorResponse of the last operation (its whole body), and the last NoticeResponse.
     failed: bool,
     // Set when a result description did not fit, so the rows that follow are skipped.
-    skip_rows: bool,
-    error:     u8[..1024],
-    notice:    u8[..1024],
-    notices:   i64,
-    tag:       u8[..63],
+    skip_rows:  bool,
+    error:      Run,
+    error_len:  i64,
+    notice:     Run,
+    notice_len: i64,
+    notices:    i64,
+    tag:        u8[..63],
     // The prepared statements of `pg_exec_prepared`: two hashes of the SQL text and parameter types, the text's length and
     // whether the server confirmed the Parse, for each of the `MAX_STATEMENTS` server-side names `s0`, `s1`, and so on.
     prep_hash:  u64[..8],
@@ -135,13 +139,9 @@ fn detail_check(c: Conn) {
 fn detail_reset(i: i64) {
     slots[i].state = SLOT_DISCONNECTED;
     slots[i].stream = aukio::TcpStream {};
-    slots[i].params.count = 0;
-    slots[i].params.oids.clear();
-    slots[i].params.starts.clear();
-    slots[i].params.sizes.clear();
-    slots[i].params.data.clear();
-    slots[i].sql.clear();
-    slots[i].tx.clear();
+    params_clear(slots[i].params);
+    slots[i].sql_len = 0;
+    slots[i].tx_len = 0;
     rx_clear(slots[i].rx);
     results_clear(slots[i].results);
     slots[i].pid = 0;
@@ -151,8 +151,8 @@ fn detail_reset(i: i64) {
     slots[i].io_error = aukio::Err.Ok;
     slots[i].failed = false;
     slots[i].skip_rows = false;
-    slots[i].error.clear();
-    slots[i].notice.clear();
+    slots[i].error_len = 0;
+    slots[i].notice_len = 0;
     slots[i].notices = 0;
     slots[i].tag.clear();
     detail_forget_statements(i);
@@ -177,6 +177,39 @@ fn detail_forget_statements(i: i64) {
     slots[i].prep_pending = -1;
 }
 
+// The bytes of the loaded SQL text.
+fn detail_sql(i: i64) -> const u8[:] {
+    return run_bytes(slots[i].sql)[0..slots[i].sql_len];
+}
+
+// The bytes waiting to be sent.
+fn detail_tx(i: i64) -> const u8[:] {
+    return run_bytes(slots[i].tx)[0..slots[i].tx_len];
+}
+
+// Messages are built into this shared buffer and then copied into the connection's send buffer, so no connection holds a
+// builder buffer of its own. Nothing waits between building and copying, so two connections never use it at once.
+var scratch: u8[>..] = [];
+
+// Moves the message built in `scratch` into the send buffer of slot `i`, replacing what was there.
+fn detail_send(i: i64) {
+    slots[i].tx_len = run_set(slots[i].tx, scratch[..]);
+    scratch.clear();
+}
+
+// Gives every buffer of slot `i` back to the pool (the SQL text, which the application loaded, stays).
+fn detail_release_buffers(i: i64) {
+    rx_free(slots[i].rx);
+    run_free(slots[i].tx);
+    slots[i].tx_len = 0;
+    params_free(slots[i].params);
+    results_free(slots[i].results);
+    run_free(slots[i].error);
+    slots[i].error_len = 0;
+    run_free(slots[i].notice);
+    slots[i].notice_len = 0;
+}
+
 // Makes a new, unconnected connection. Set its address with `pg::server` and its login with `pg::login`, then run
 // `pg_connect`. The handle is `Conn { index: -1, .. }` (not valid) when memory for another slot is not available, which
 // does not happen in practice; check `pg::valid`.
@@ -195,6 +228,7 @@ fn connection() -> Conn {
     slots[i].application.clear();
     slots[i].password.clear();
     slots[i].addr = aukio::Addr {};
+    run_free(slots[i].sql);
     return Conn { i, slots[i].generation };
 }
 
@@ -250,7 +284,8 @@ fn application(c: Conn, name: const u8[:]) -> bool {
 fn sql(c: Conn, text: const u8[:]) -> bool {
     detail_check(c);
     if text.len > SQL_BYTES || find_zero(text, 0) >= 0 { return false; }
-    return detail_set(slots[c.index].sql, text, SQL_BYTES);
+    slots[c.index].sql_len = run_set(slots[c.index].sql, text);
+    return true;
 }
 
 // Forgets every bound parameter.
@@ -359,6 +394,22 @@ fn truncated(c: Conn) -> bool {
     return slots[c.index].results.truncated;
 }
 
+// Sets the most bytes of row data a result of this connection may hold (default `RESULT_BYTES`); rows beyond it are
+// dropped and the operation ends with `Status.TooLarge`. The row data is the DataRow bodies, so it is a little more than
+// the text of the cells.
+fn result_limit(c: Conn, bytes: i64) {
+    detail_check(c);
+    slots[c.index].results.limit = bytes;
+}
+
+// Empties the last result and gives its memory back to the pool, at once. A connection that holds its result between
+// queries keeps the buffers for the next one; call this after reading a big result to let go of them. A pooled
+// connection frees any result above `RETAINED_BYTES` by itself when released.
+fn result_free(c: Conn) {
+    detail_check(c);
+    results_free(slots[c.index].results);
+}
+
 // The name of column `col`.
 fn column_name(c: Conn, col: i64) -> const u8[:] {
     detail_check(c);
@@ -376,7 +427,7 @@ fn column_index(c: Conn, name: const u8[:]) -> i64 {
 fn column_type(c: Conn, col: i64) -> u32 {
     detail_check(c);
     if col < 0 || col >= slots[c.index].results.columns { detail_fatal("a column outside the result was used"); }
-    return slots[c.index].results.column_info[col].type_oid;
+    return column_type_oid(slots[c.index].results, col);
 }
 
 fn detail_cell(c: Conn, row: i64, col: i64) {
@@ -442,8 +493,8 @@ fn rows_affected(c: Conn) -> i64 {
 // not fail on the server or the field is absent.
 fn error_field(c: Conn, code: u8) -> const u8[:], bool {
     detail_check(c);
-    if !slots[c.index].failed { return slots[c.index].error[0..0], false; }
-    return error_field(slots[c.index].error[..], code);
+    if !slots[c.index].failed { return run_bytes(slots[c.index].error)[0..0], false; }
+    return error_field(run_bytes(slots[c.index].error)[0..slots[c.index].error_len], code);
 }
 
 // The five-character SQLSTATE of the last server error, such as `23505` for a unique violation; empty when there is none.
@@ -479,8 +530,8 @@ fn notice_count(c: Conn) -> i64 {
 // The primary message of the last notice, empty when there has been none.
 fn last_notice(c: Conn) -> const u8[:] {
     detail_check(c);
-    if slots[c.index].notices == 0 { return slots[c.index].notice[0..0]; }
-    let t, ok = error_field(slots[c.index].notice[..], FIELD_MESSAGE);
+    if slots[c.index].notices == 0 { return run_bytes(slots[c.index].notice)[0..0]; }
+    let t, ok = error_field(run_bytes(slots[c.index].notice)[0..slots[c.index].notice_len], FIELD_MESSAGE);
     return t;
 }
 
@@ -505,22 +556,29 @@ fn detail_break(i: i64) {
 fn free(c: Conn) {
     detail_check(c);
     detail_break(c.index);
+    detail_release_buffers(c.index);
+    run_free(slots[c.index].sql);
+    slots[c.index].sql_len = 0;
     slots[c.index].state = SLOT_FREE;
     slots[c.index].generation += 1;
 }
 
-// Copies the start of an error or notice body, cut to `ERROR_BYTES`, into `out`. The cut keeps the fields that fit
-// whole, so what is stored is always a well-formed body.
-fn detail_keep(out: u8[..1024]&, body: const u8[:]) {
-    out.clear();
+// Copies the start of an error or notice body, cut to `ERROR_BYTES`, into `out`, and returns the length. The cut keeps
+// the fields that fit whole, so what is stored is always a well-formed body.
+fn detail_keep(out: Run&, body: const u8[:]) -> i64 {
+    var kept = 0;
     var at = 0;
     while at < body.len && body[at] != 0 {
         let end = find_zero(body, at + 1);
-        if end < 0 || out.len + (end + 1 - at) + 1 > ERROR_BYTES { break; }
-        for k in at..end + 1 { out.push(body[k]); }
+        if end < 0 || kept + (end + 1 - at) + 1 > ERROR_BYTES { break; }
+        kept += end + 1 - at;
         at = end + 1;
     }
-    out.push(0);
+    run_reserve(out, kept + 1);
+    let b = run_bytes(out);
+    for k in kept { b[k] = body[k]; }
+    b[kept] = 0;
+    return kept + 1;
 }
 
 // Appends fresh random bytes for a SCRAM nonce to `out`. False when the operating system gave none.

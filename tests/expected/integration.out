@@ -87,10 +87,15 @@ ok board: five neighbours
 ok limits: a thousand rows
 ok limits: rows
 ok limits: last value
-ok limits: too many cells
+ok limits: twenty thousand rows
+ok limits: all rows kept
+ok limits: last row
+ok limits: result over the limit
 ok limits: truncated
 ok limits: still connected
-ok limits: a message bigger than the buffer
+ok limits: a message bigger than the first buffer
+ok limits: its length
+ok limits: a message bigger than the receive limit
 ok limits: connection closed
 ok limits: reconnect
 ok timeout: stuck query

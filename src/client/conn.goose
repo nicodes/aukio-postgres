@@ -7,8 +7,8 @@
 
 // Writes everything in the slot's send buffer and empties it.
 coro fn pg_detail_flush(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::Event {
-    let w = aukio_write_all(pg::slots[c.index].stream, pg::slots[c.index].tx[..]);
-    pg::slots[c.index].tx.clear();
+    let w = aukio_write_all(pg::slots[c.index].stream, pg::detail_tx(c.index));
+    pg::slots[c.index].tx_len = 0;
     if w.err == aukio::Err.Ok { return pg::Status.Ok; }
     if w.err == aukio::Err.Cancelled { return pg::Status.Cancelled; }
     pg::slots[c.index].io_error = w.err;
@@ -22,8 +22,8 @@ coro fn pg_detail_message(c: pg::Conn) -> pg::Status yield aukio::Waits resume a
         if f.status == pg::FrameStatus.Complete { return pg::Status.Ok; }
         if f.status == pg::FrameStatus.Invalid { return pg::Status.Protocol; }
         if f.status == pg::FrameStatus.TooLarge { return pg::Status.TooLarge; }
-        pg::rx_compact(pg::slots[c.index].rx);
-        let r = aukio_read(pg::slots[c.index].stream, pg::slots[c.index].rx.data[pg::slots[c.index].rx.end..]);
+        pg::detail_rx_prepare(c, f.size);
+        let r = aukio_read(pg::slots[c.index].stream, pg::detail_rx_space(c));
         if r.err == aukio::Err.Cancelled { return pg::Status.Cancelled; }
         if r.err != aukio::Err.Ok {
             pg::slots[c.index].io_error = r.err;
@@ -56,7 +56,7 @@ coro fn pg_connect(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::E
         return pg::detail_fail(c, if e == aukio::Err.Cancelled { pg::Status.Cancelled } else { pg::Status.Io });
     }
     aukio::set_nodelay(pg::slots[c.index].stream, true);
-    pg::startup_message(pg::slots[c.index].tx, pg::slots[c.index].user[..], pg::slots[c.index].database[..], pg::slots[c.index].application[..]);
+    pg::detail_startup(c);
     let first = pg_detail_flush(c);
     if first != pg::Status.Ok { return pg::detail_fail(c, first); }
     loop {
@@ -102,12 +102,7 @@ coro fn pg_detail_run(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio
 coro fn pg_exec(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::Event {
     let ready = pg::detail_begin_op(c, true);
     if ready != pg::Status.Ok { return ready; }
-    pg::parse_message(pg::slots[c.index].tx, pg::slots[c.index].sql[..], pg::slots[c.index].params);
-    pg::bind_message(pg::slots[c.index].tx, pg::slots[c.index].params);
-    pg::describe_portal_message(pg::slots[c.index].tx);
-    pg::execute_message(pg::slots[c.index].tx);
-    pg::sync_message(pg::slots[c.index].tx);
-    pg::params_clear(pg::slots[c.index].params);
+    pg::detail_exec_exchange(c);
     return pg_detail_run(c);
 }
 
@@ -130,7 +125,7 @@ coro fn pg_simple(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::Ev
     let ready = pg::detail_begin_op(c, true);
     if ready != pg::Status.Ok { return ready; }
     if pg::slots[c.index].params.count > 0 { return pg::Status.Misuse; }
-    pg::query_message(pg::slots[c.index].tx, pg::slots[c.index].sql[..]);
+    pg::detail_simple_exchange(c);
     return pg_detail_run(c);
 }
 
@@ -213,11 +208,11 @@ coro fn pg_simple_within(c: pg::Conn, ms: i64) -> pg::Status yield aukio::Waits 
 coro fn pg_close(c: pg::Conn) -> pg::Status yield aukio::Waits resume aukio::Event {
     pg::detail_check(c);
     if pg::slots[c.index].state == pg::SLOT_IDLE {
-        pg::slots[c.index].tx.clear();
-        pg::terminate_message(pg::slots[c.index].tx);
+        pg::detail_terminate(c);
         pg_detail_flush(c);
     }
     pg::detail_break(c.index);
+    pg::detail_release_buffers(c.index);
     pg::slots[c.index].state = pg::SLOT_DISCONNECTED;
     return pg::Status.Ok;
 }

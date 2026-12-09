@@ -1,24 +1,16 @@
 namespace pg;
 import std;
 
-// A result set held in fixed storage, filled from RowDescription and DataRow bodies. Cell text is copied out of the
-// receive buffer, so a result stays valid while the connection reads on. Limits are constants; a result that does not
-// fit is marked truncated and the rows that fit stay.
+// A result set held in connection memory, filled from RowDescription and DataRow bodies. The RowDescription body and the
+// DataRow bodies are kept as received, in two buffers that grow with the result, and one 32-bit table says where each
+// cell starts, so a cell is found without walking the row. Cell text is copied out of the receive buffer, so a result
+// stays valid while the connection reads on. A result is limited to `RESULT_BYTES` of row data (changeable per connection
+// with `pg::result_limit`); a result that does not fit is marked truncated and the rows that fit stay.
 
-// The most columns in a result set.
-let MAX_COLUMNS: i64 = 64;
-// The most cells (rows times columns) a result set holds.
-let MAX_CELLS: i64 = 4096;
-// The most bytes of cell text and column names a result set holds.
-let RESULT_BYTES: i64 = 65536;
-// The most bytes of column names a result keeps.
-let NAME_BYTES: i64 = 1024;
-
-// A column of a result set: its name (a range of the name store), the type and the table it came from.
-struct Column { name_at: i32, name_len: i32, type_oid: u32, table_oid: u32, attribute: i16 }
-
-// Where a cell's text sits in the data store, and its length; -1 marks NULL.
-struct Cell { at: i32, size: i32 }
+// The most columns in a result set (PostgreSQL's own limit is 1664).
+let MAX_COLUMNS: i64 = 1664;
+// The default most bytes of row data (the DataRow bodies, cell sizes included) a result set holds.
+let RESULT_BYTES: i64 = 268435456;
 
 // What `results_*` functions say about the message body they were given.
 enum Decode {
@@ -30,26 +22,43 @@ enum Decode {
     Full,
 }
 
-// The rows of one statement's answer.
+// The rows of one statement's answer. `desc` holds the RowDescription body (`desc_len` bytes), `data` the DataRow bodies
+// back to back (`data_len` bytes), and `cells` the offset in `data` of the size field of every cell, row after row.
 struct Results {
-    columns:     i64,
-    rows:        i64,
-    truncated:   bool,
-    column_info: Column[..64],
-    names:       u8[..1024],
-    cells:       Cell[..4096],
-    data:        u8[..65536],
+    columns:   i64,
+    rows:      i64,
+    truncated: bool,
+    // The most bytes of row data to hold; 0 means `RESULT_BYTES`.
+    limit:    i64,
+    desc:     Run,
+    desc_len: i64,
+    data:     Run,
+    data_len: i64,
+    cells:    Run32,
+    ncells:   i64,
 }
 
-// Empties the result set.
+// Empties the result set (the buffers are kept for the next result).
 fn results_clear(r: Results&) {
     r.columns = 0;
     r.rows = 0;
     r.truncated = false;
-    r.column_info.clear();
-    r.names.clear();
-    r.cells.clear();
-    r.data.clear();
+    r.desc_len = 0;
+    r.data_len = 0;
+    r.ncells = 0;
+}
+
+// Empties the result set and gives its buffers back to the pool.
+fn results_free(r: Results&) {
+    results_clear(r);
+    run_free(r.desc);
+    run_free(r.data);
+    run32_free(r.cells);
+}
+
+// The bytes of buffers the result set holds, in use or not.
+fn results_held(r: Results&) -> i64 {
+    return r.desc.cap + r.data.cap + r.cells.cap * 4;
 }
 
 // Reads a RowDescription body ('T'): the column count, then for each column its name and six fixed fields. Replaces any
@@ -70,92 +79,110 @@ fn detail_columns(r: Results&, body: const u8[:]) -> Decode {
     for i in count {
         let end = find_zero(body, at);
         if end < 0 { return Decode.Malformed; }
-        let name_len = end - at;
         if end + 1 + 18 > body.len { return Decode.Malformed; }
-        if r.names.len + name_len > NAME_BYTES { return Decode.Full; }
-        let name_at = r.names.len;
-        r.names.append(body[at..at + name_len]);
-        let p = end + 1;
-        r.column_info.push(Column {
-            name_at:  name_at as! i32, name_len: name_len as! i32,
-            type_oid: detail_be32(body, p + 6), table_oid: detail_be32(body, p), attribute: get_i16(body, p + 4) as! i16,
-        });
-        at = p + 18;
+        at = end + 1 + 18;
     }
     if at != body.len { return Decode.Malformed; }
+    r.desc_len = run_set(r.desc, body);
     r.columns = count;
     return Decode.Ok;
 }
 
-// Reads a DataRow body ('D') and stores its cells. The row must have as many columns as the description.
+// Reads a DataRow body ('D') and stores it. The row must have as many columns as the description.
 fn results_row(r: Results&, body: const u8[:]) -> Decode {
     if r.truncated { return Decode.Full; }
     if body.len < 2 { return Decode.Malformed; }
     let count = get_i16(body, 0);
     if count != r.columns { return Decode.Malformed; }
-    // First check the whole row is well formed and fits, so a bad or oversized row is not half stored.
+    // Check the whole row is well formed while writing where its cells start, so a bad or oversized row is not half stored:
+    // nothing counts until the end.
+    run32_reserve(r.cells, r.ncells + count);
+    let cells = run32_entries(r.cells);
+    let base = r.data_len;
     var at = 2;
-    var bytes = 0;
     for i in count {
         if at + 4 > body.len { return Decode.Malformed; }
         let size = get_i32(body, at);
-        at += 4;
         if size < -1 { return Decode.Malformed; }
+        cells[r.ncells + i] = (base + at) as! i32;
+        at += 4;
         if size > 0 {
             if at + size > body.len { return Decode.Malformed; }
             at += size;
-            bytes += size;
         }
     }
     if at != body.len { return Decode.Malformed; }
-    if r.cells.len + count > MAX_CELLS || r.data.len + bytes > RESULT_BYTES {
+    let limit = if r.limit > 0 { r.limit } else { RESULT_BYTES };
+    if base + body.len > limit {
         r.truncated = true;
         return Decode.Full;
     }
-    at = 2;
-    for i in count {
-        let size = get_i32(body, at);
-        at += 4;
-        if size < 0 {
-            r.cells.push(Cell { at: r.data.len as! i32, size: -1 });
-        } else {
-            r.cells.push(Cell { at: r.data.len as! i32, size: size as! i32 });
-            r.data.append(body[at..at + size]);
-            at += size;
-        }
-    }
+    run_reserve(r.data, base + body.len);
+    copy_from(run_bytes(r.data)[base..base + body.len], body);
+    r.data_len = base + body.len;
+    r.ncells += count;
     r.rows++;
     return Decode.Ok;
 }
 
+// The offset in `desc` of the name of column `col`.
+fn detail_column_at(r: Results&, col: i64) -> i64 {
+    let b = run_bytes(r.desc);
+    var at = 2;
+    for _ in col { at = find_zero(b, at) + 1 + 18; }
+    return at;
+}
+
 // The name of column `col`.
 fn column_name(r: Results&, col: i64) -> const u8[:] {
-    let c = r.column_info[col];
-    let at: i64 = c.name_at;
-    let n:  i64 = c.name_len;
-    return r.names[at..at + n];
+    let b = run_bytes(r.desc)[0..r.desc_len];
+    let at = detail_column_at(r, col);
+    return b[at..find_zero(b, at)];
+}
+
+// The type OID of column `col`.
+fn column_type_oid(r: Results&, col: i64) -> u32 {
+    let b = run_bytes(r.desc)[0..r.desc_len];
+    let end = find_zero(b, detail_column_at(r, col));
+    return detail_be32(b, end + 1 + 6);
+}
+
+// The OID of the table column `col` came from, 0 when it is not a table column.
+fn column_table_oid(r: Results&, col: i64) -> u32 {
+    let b = run_bytes(r.desc)[0..r.desc_len];
+    let end = find_zero(b, detail_column_at(r, col));
+    return detail_be32(b, end + 1);
 }
 
 // The index of the column called `name`, or -1.
 fn column_index(r: Results&, name: const u8[:]) -> i64 {
+    let b = run_bytes(r.desc)[0..r.desc_len];
+    var at = 2;
     for i in r.columns {
-        if column_name(r, i) == name { return i; }
+        let end = find_zero(b, at);
+        if b[at..end] == name { return i; }
+        at = end + 1 + 18;
     }
     return -1;
 }
 
+// The offset in `data` of the size field of a cell.
+fn detail_cell_at(r: Results&, row: i64, col: i64) -> i64 {
+    return run32_entries(r.cells)[row * r.columns + col];
+}
+
 // True when the cell is NULL.
 fn is_null(r: Results&, row: i64, col: i64) -> bool {
-    return r.cells[row * r.columns + col].size < 0;
+    return get_i32(run_bytes(r.data), detail_cell_at(r, row, col)) < 0;
 }
 
 // The text of a cell (empty for NULL; check `is_null`). The text stays valid until the result set is cleared or refilled.
 fn cell_text(r: Results&, row: i64, col: i64) -> const u8[:] {
-    let c = r.cells[row * r.columns + col];
-    if c.size < 0 { return r.data[0..0]; }
-    let at: i64 = c.at;
-    let n:  i64 = c.size;
-    return r.data[at..at + n];
+    let d = run_bytes(r.data);
+    let at = detail_cell_at(r, row, col);
+    let n = get_i32(d, at);
+    if n < 0 { return d[0..0]; }
+    return d[at + 4..at + 4 + n];
 }
 
 // Reads a cell as a signed 64-bit integer. False for NULL, for text that is not a plain decimal integer, or for a

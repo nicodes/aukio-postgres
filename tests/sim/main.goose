@@ -244,7 +244,8 @@ coro fn queries() -> i64 yield aukio::Waits resume aukio::Event {
     let r19 = pg_simple(c);
     check_status("misuse: simple query with parameters", r19, pg::Status.Misuse);
     pg::clear_params(c);
-    check("misuse: sql too long", !pg::sql(c, long_text[..]));
+    check("long sql text is accepted", pg::sql(c, long_text[..]));
+    check("sql with a zero byte is refused", !pg::sql(c, "a\x00b"));
 
     // Limits.
     pg::sql(c, "MANY");
@@ -253,11 +254,13 @@ coro fn queries() -> i64 yield aukio::Waits resume aukio::Event {
     check_int("limits: all rows kept", pg::rows(c), 300);
     check_text("limits: last row", pg::text(c, 299, 0), "299");
     pg::sql(c, "CELLS");
+    pg::result_limit(c, 16000);
     let r20b = pg_exec(c);
     check_status("limits: too many cells", r20b, pg::Status.TooLarge);
     check("limits: truncated", pg::truncated(c));
-    check_int("limits: rows kept", pg::rows(c), pg::MAX_CELLS / 3);
+    check_int("limits: rows kept", pg::rows(c), 1000);
     pg::sql(c, "BIGROW");
+    pg::result_limit(c, 65536);
     let r21 = pg_exec(c);
     check_status("limits: result bytes", r21, pg::Status.TooLarge);
     check_int("limits: two big rows fit", pg::rows(c), 2);

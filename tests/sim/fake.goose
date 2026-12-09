@@ -331,7 +331,7 @@ coro fn fk_login(id: i64, s: aukio::TcpStream, m: FkMsg) -> bool yield aukio::Wa
     }
     if fk_auth == AUTH_OVERSIZED_MESSAGE {
         fk_s[id].tx.push('R');
-        pg::detail_put_i32(fk_s[id].tx, 1000000);
+        pg::detail_put_i32(fk_s[id].tx, 100000000);
         fk_send(id, s);
         return false;
     }
@@ -467,8 +467,8 @@ fn fk_run_sql(id: i64, sql: const u8[:], extended: bool) {
         fk_complete(id, "SELECT 3");
     } else if sql == "WIDE" {
         let at = fk_begin(id, 'T');
-        pg::detail_put_i16(fk_s[id].tx, 100);
-        for _ in 100 {
+        pg::detail_put_i16(fk_s[id].tx, 1700);
+        for _ in 1700 {
             pg::detail_put_cstr(fk_s[id].tx, "c");
             pg::detail_put_i32(fk_s[id].tx, 0);
             pg::detail_put_i16(fk_s[id].tx, 0);
@@ -479,8 +479,8 @@ fn fk_run_sql(id: i64, sql: const u8[:], extended: bool) {
         }
         fk_end_msg(id, at);
         let d = fk_begin(id, 'D');
-        pg::detail_put_i16(fk_s[id].tx, 100);
-        for _ in 100 { pg::detail_put_i32(fk_s[id].tx, -1); }
+        pg::detail_put_i16(fk_s[id].tx, 1700);
+        for _ in 1700 { pg::detail_put_i32(fk_s[id].tx, -1); }
         fk_end_msg(id, d);
         fk_complete(id, "SELECT 1");
     } else if sql == "BADROW" {
@@ -504,7 +504,7 @@ fn fk_run_sql(id: i64, sql: const u8[:], extended: bool) {
     } else if sql == "HUGE" {
         fk_columns(id, "a", "t");
         fk_s[id].tx.push('D');
-        pg::detail_put_i32(fk_s[id].tx, 1000000);
+        pg::detail_put_i32(fk_s[id].tx, 100000000);
     } else if sql == "EXTRAZ" {
         fk_complete(id, "SELECT 0");
         fk_ready(id);

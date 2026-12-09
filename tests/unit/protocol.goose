@@ -80,11 +80,12 @@ fn extended() {
     check_hex("bind values", out[..], "42000000720000000100000007000000142d39323233333732303336383534373735383038000000013000000013393232333337323033363835343737353830370000000b2d32313437343833363438000000085c7830306666313000000003302e3500000008496e66696e69747900010000");
     pg::params_clear(p);
     var filled = 0;
-    for i in 40 { if pg::add_i64(p, i) { filled++; } }
+    for i in pg::MAX_PARAMS + 10 { if pg::add_i64(p, i) { filled++; } }
     check_int("parameter limit", filled, pg::MAX_PARAMS);
     check_int("parameter count after limit", p.count, pg::MAX_PARAMS);
     pg::params_clear(p);
-    var big: u8[4096] = [65; 4096];
+    var big: u8[>..] = [];
+    for _ in pg::PARAM_BYTES / 2 { big.push(65); }
     check("fits once", pg::add_text(p, big[..]));
     check("fits twice", pg::add_text(p, big[..]));
     check("refuses over the byte limit", !pg::add_text(p, big[..1]));
@@ -129,7 +130,7 @@ fn results() {
     check_text("column 1", pg::column_name(r, 1), "name");
     check_int("column index", pg::column_index(r, "name"), 1);
     check_int("missing column", pg::column_index(r, "nope"), -1);
-    check_int("type oid", r.column_info[1].type_oid, pg::OID_TEXT);
+    check_int("type oid", pg::column_type_oid(r, 1), pg::OID_TEXT);
     let row1_m = unhex("44000000120002000000013100000003616461");
     let row1 = row1_m[5..];
     check("row 1", pg::results_row(r, row1) == pg::Decode.Ok);
@@ -153,7 +154,8 @@ fn results() {
     // A description that lies about its size.
     check("short description is malformed", pg::results_columns(r, desc[..10]) == pg::Decode.Malformed);
 
-    // Fill the cell store: 64 rows of 64 columns would be 4096 cells, so a 65th row is truncated.
+    // Fill the result store: a row of 64 five-byte cells takes 322 bytes, so with room for 64 rows the 65th is truncated.
+    r.limit = 322 * 64;
     var wide: u8[>..] = [];
     wide.push(0);
     wide.push(64);

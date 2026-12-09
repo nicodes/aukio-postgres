@@ -2,7 +2,7 @@
 // simple and the extended query protocol, typed parameters and results, transactions, server errors and notices,
 // limits, timeouts with cancellation, the pool, and the same under injected faults. Runs on every system with no
 // database.
-import aukio from "github.com/nicodes/aukio@v0.2.0";
+import aukio from "github.com/nicodes/aukio@v0.3.0";
 import aukio_postgres from "../..";
 import platform.aukio;
 import support from "../support";

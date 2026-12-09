@@ -1,7 +1,7 @@
 // The client against a real PostgreSQL over real TCP, on every login method the client supports. The server comes from
 // the environment (PGHOST, PGPORT) and is the disposable one that tools/run_tests.py starts, with the roles of
 // postgres/setup.sh. Requires Linux or macOS, where Aukio has real sockets.
-import aukio from "github.com/nicodes/aukio@v0.2.0";
+import aukio from "github.com/nicodes/aukio@v0.3.0";
 import aukio_postgres from "../..";
 import platform.aukio;
 import support from "../support";

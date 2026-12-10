@@ -1,4 +1,4 @@
 # The Goose compiler commit aukio-postgres is built and tested with: the one Aukio v0.2.0 is pinned to, because coroutines
 # exist only on Goose `main`. tools/setup_goose.py builds exactly this commit; a pin bump is its own pull request. First
 # non-comment line: the full hash.
-052dc6ff8d749decc0346ee1bb73dc2772385115
+53f6ea2a1f2e1d748a83951efb76026e22046eeb

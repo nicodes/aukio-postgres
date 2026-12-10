@@ -1,5 +1,5 @@
 // A misused handle stops the program with a message instead of reaching another connection.
-import aukio from "github.com/nicodes/aukio@v0.3.0";
+import aukio from "github.com/nicodes/aukio@v0.4.1";
 import aukio_postgres from "../..";
 import platform.aukio;
 

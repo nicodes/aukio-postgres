@@ -1,7 +1,7 @@
 // Benchmarks against a running PostgreSQL (PGHOST, PGPORT; the roles of tests/integration/postgres/setup.sh):
 //     goose build bench/main.goose -o pg-bench && taskset -c 7 ./pg-bench connect|connect_cold|simple|exec|decode|pool|poolwait|encode|memory|memory_freed
 // Every line printed is "name value unit". The tokio-postgres twin lives in the private notes (nicodes/aukio-postgres/bench-reference), because this repository holds no Rust source.
-import aukio from "github.com/nicodes/aukio@v0.3.0";
+import aukio from "github.com/nicodes/aukio@v0.4.1";
 import aukio_postgres from "..";
 import platform.aukio;
 import os;

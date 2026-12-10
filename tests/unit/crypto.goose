@@ -1,5 +1,5 @@
 // Known-answer tests for the hash functions behind SCRAM and md5 login.
-import aukio from "github.com/nicodes/aukio@v0.3.0";
+import aukio from "github.com/nicodes/aukio@v0.4.1";
 import aukio_postgres from "../..";
 import platform.aukio;
 import support from "../support";

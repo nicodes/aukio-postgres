@@ -83,7 +83,7 @@
       <tr><td><code>mise run setup</code></td><td>Installs the tools from the lockfile, builds the pinned Goose compiler into <code>.artifacts/goose-build</code> and writes the platform file next to each program.</td></tr>
       <tr><td><code>mise run build</code></td><td>Type-checks every program and builds each test program natively.</td></tr>
       <tr><td><code>mise run test</code></td><td>Runs lint, unit, simulation, fuzz and security checks, each program both in process and as a native executable.</td></tr>
-      <tr><td><code>mise run test:lint</code></td><td>Formatting, layout anchors, the pure-Goose rule and the documentation checks.</td></tr>
+      <tr><td><code>mise run test:lint</code></td><td>Formatting, the pure-Goose rule and the documentation checks.</td></tr>
       <tr><td><code>mise run test:unit</code></td><td>Hash vectors from FIPS and RFC documents, message encodings against hand-worked bytes, framing, decoders and the SCRAM exchange of RFC 7677.</td></tr>
       <tr><td><code>mise run test:sim</code></td><td>The whole client against a scripted server on Aukio's simulation backend: every login method, queries, transactions, limits, deadlines, cancellation, the pool and injected network faults.</td></tr>
       <tr><td><code>mise run test:security</code></td><td>A hostile server (bad proofs, huge iteration counts, foreign nonces, oversized and malformed messages) and misused handles.</td></tr>

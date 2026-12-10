@@ -1,6 +1,6 @@
 // The coroutines a request handler calls have frames that can be made with `default`, because Puffin builds a handler's frame
 // that way. A reference held in a frame, such as the Notify that pg_acquire used to wait on, breaks this at compile time.
-import aukio from "github.com/nicodes/aukio@v0.3.0";
+import aukio from "github.com/nicodes/aukio@v0.4.1";
 import aukio_postgres from "../..";
 import platform.aukio;
 

@@ -1,8 +1,8 @@
-<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 74a89b1fdc84f95f9047600ca4c24af18a11c099ae9228dded81a469004f571f -->
+<!-- Generated from private documentation source. Do not edit directly. Source SHA256: 07980e090e78420b8081f462adad449d87aaeced7d6028fc785ee942971055cc -->
 
 # aukio-postgres
 
-aukio-postgres is a PostgreSQL client for Goose, written in Goose on [Aukio](https://github.com/nicodes/aukio). A task connects, runs queries with typed parameters and reads typed results with ordinary calls such as `pg_exec(c)`. A connection is a small slot plus buffers that grow only as far as its data needs: an idle connection holds about 10 KB.
+aukio-postgres is a PostgreSQL client for Goose, written in Goose on [Aukio](https://github.com/nicodes/aukio). A task connects, runs queries with typed parameters and reads typed results with ordinary calls such as `pg::exec(c)`. A connection is a small slot plus buffers that grow only as far as its data needs: an idle connection holds about 10 KB.
 
 aukio-postgres is early (v0.3). It speaks the PostgreSQL version 3 protocol over plain TCP on Linux and macOS: trust, cleartext, md5 and SCRAM-SHA-256 logins, simple queries for scripts, extended queries with typed parameters, results fetched in batches, transactions, server errors with SQLSTATE and constraint names, notices, deadlines with server-side cancellation, and a fair pool. There is no TLS yet, results come back as text, and COPY is not supported. The API will change.
 
@@ -32,8 +32,8 @@ mise run test:integration
 Import both packages by tag, generate Aukio's platform file for your program (see [Aukio's quickstart](https://nicodes.github.io/aukio/start/#project)), and compile with the Goose commit in `goose.pin`.
 
 ```goose
-import aukio from "github.com/nicodes/aukio@v0.4.1";
-import aukio_postgres from "github.com/nicodes/aukio-postgres@v0.3.2";
+import aukio from "github.com/nicodes/aukio@v0.5.0";
+import aukio_postgres from "github.com/nicodes/aukio-postgres@v0.4.0";
 import platform.aukio;
 import tasks;
 ```
@@ -45,23 +45,23 @@ coro fn top_scores(addr: aukio::Addr) -> i64 yield aukio::Waits resume aukio::Ev
     let c = pg::connection();
     pg::server(c, addr);
     pg::login(c, "scram_user", "shop", "scram-secret");
-    if pg_connect(c) != pg::Status.Ok { pg::free(c); return -1; }
+    if pg::connect(c) != pg::Status.Ok { pg::free(c); return -1; }
     pg::sql(c, "SELECT player, points FROM scores ORDER BY points DESC LIMIT $1");
     pg::bind_i64(c, 10);
-    let st = pg_exec(c);
+    let st = pg::exec(c);
     var n = 0;
     if st == pg::Status.Ok {
         for r in pg::rows(c) { print(pg::text(c, r, 0), " ", pg::text(c, r, 1)); n += 1; }
     } else if st == pg::Status.Server {
         print(pg::error_sqlstate(c), " ", pg::error_message(c));
     }
-    pg_close(c);
+    pg::close(c);
     pg::free(c);
     return n;
 }
 ```
 
-Use `pg_simple` for scripts, `pg_begin`, `pg_commit` and `pg_rollback` for transactions, `pg_exec_prepared` for a statement you repeat (parsed once per connection), `pg_exec_within` for a deadline that also cancels the statement on the server, and `pg::pool` with `pg_acquire` and `pg::release` to share connections between tasks. The [guides](https://nicodes.github.io/aukio-postgres/guide/) and the [API reference](https://nicodes.github.io/aukio-postgres/api/) cover the rest.
+Use `pg::simple` for scripts, `pg::begin`, `pg::commit` and `pg::rollback` for transactions, `pg::exec_prepared` for a statement you repeat (parsed once per connection), `pg::exec_within` for a deadline that also cancels the statement on the server, and `pg::pool` with `pg::acquire` and `pg::release` to share connections between tasks. The [guides](https://nicodes.github.io/aukio-postgres/guide/) and the [API reference](https://nicodes.github.io/aukio-postgres/api/) cover the rest.
 
 ## Commands
 

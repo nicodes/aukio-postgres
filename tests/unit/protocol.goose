@@ -1,6 +1,6 @@
 // The protocol layer without sockets: message encodings against bytes worked out by hand from the protocol
 // documentation, framing, decoders, typed parameters and results, and the SCRAM exchange of RFC 7677.
-import aukio from "github.com/nicodes/aukio@v0.4.1";
+import aukio from "github.com/nicodes/aukio@v0.5.0";
 import aukio_postgres from "../..";
 import platform.aukio;
 import support from "../support";

@@ -9,7 +9,7 @@ import os;
 // `RESULT_BYTES`).
 //
 // Every coroutine of the connection layer takes only a `Conn`, because a frame that holds a slice of a string literal and
-// slices of a global cannot be returned by a combinator (Goose draft 41), which `aukio_timeout` is. The text of a query
+// slices of a global cannot be returned by a combinator (Goose draft 41), which `aukio::timeout` is. The text of a query
 // is therefore loaded with `pg::sql` before the coroutine runs, and parameters with the `pg::bind_*` functions.
 
 // The largest SQL text of one statement.
@@ -24,7 +24,7 @@ let ERROR_BYTES: i64 = 1024;
 // A handle to a connection. Copy it freely; it names a slot in the package's connection array.
 struct Conn { index: i64 = -1, generation: i64 = 0 }
 
-// How `pg_connect`, `pg_exec`, `pg_simple` and the other operations end.
+// How `pg::connect`, `pg::exec`, `pg::simple` and the other operations end.
 enum Status {
     // Done. For a query the result is in the connection (`pg::rows` and friends).
     Ok,
@@ -45,7 +45,7 @@ enum Status {
     Closed,
     // The task was asked to stop. The connection is closed because it may be in the middle of an exchange.
     Cancelled,
-    // The deadline of `pg_exec_within` or `pg_simple_within` passed. The query was cancelled and the connection closed.
+    // The deadline of `pg::exec_within` or `pg::simple_within` passed. The query was cancelled and the connection closed.
     TimedOut,
     // The call does not fit the connection's state: a query on a connection that is not connected or already busy, a
     // simple query with bound parameters, a missing SQL text.
@@ -64,7 +64,7 @@ let SLOT_IDLE: u8 = 3;
 let SLOT_BUSY: u8 = 4;
 // Slot state: the connection failed and must be closed.
 let SLOT_BROKEN: u8 = 5;
-// Slot state: connected, a cursor (`pg::fetch_size`) is open and more rows wait for `pg_fetch`.
+// Slot state: connected, a cursor (`pg::fetch_size`) is open and more rows wait for `pg::fetch`.
 let SLOT_CURSOR: u8 = 6;
 
 // Everything one connection owns: socket, buffers, statement, parameters and the last result. The global `slots` array holds them; a `Conn` indexes it.
@@ -105,7 +105,7 @@ struct Slot {
     notice_len: i64,
     notices:    i64,
     tag:        u8[..63],
-    // The prepared statements of `pg_exec_prepared`: two hashes of the SQL text and parameter types, the text's length and
+    // The prepared statements of `pg::exec_prepared`: two hashes of the SQL text and parameter types, the text's length and
     // whether the server confirmed the Parse, for each of the `MAX_STATEMENTS` server-side names `s0`, `s1`, and so on.
     prep_hash:  u64[..8],
     prep_check: u64[..8],
@@ -177,7 +177,7 @@ fn detail_reset(i: i64) {
     detail_forget_statements(i);
 }
 
-// The most statements a connection keeps prepared on the server (`pg_exec_prepared`); the oldest makes room for a new one.
+// The most statements a connection keeps prepared on the server (`pg::exec_prepared`); the oldest makes room for a new one.
 let MAX_STATEMENTS: i64 = 8;
 
 // Forgets the connection's prepared statements: a new session on the server starts with none.
@@ -230,7 +230,7 @@ fn detail_release_buffers(i: i64) {
 }
 
 // Makes a new, unconnected connection. Set its address with `pg::server` and its login with `pg::login`, then run
-// `pg_connect`. The handle is `Conn { index: -1, .. }` (not valid) when memory for another slot is not available, which
+// `pg::connect`. The handle is `Conn { index: -1, .. }` (not valid) when memory for another slot is not available, which
 // does not happen in practice; check `pg::valid`.
 fn connection() -> Conn {
     detail_init();
@@ -297,7 +297,7 @@ fn application(c: Conn, name: const u8[:]) -> bool {
     return detail_set(slots[c.index].application, name, NAME_LIMIT);
 }
 
-// Loads the SQL text of the next statement, replacing the last one. For the extended protocol (`pg_exec`) write `$1`,
+// Loads the SQL text of the next statement, replacing the last one. For the extended protocol (`pg::exec`) write `$1`,
 // `$2` ... where the values bound with `pg::bind_*` go. False, and the old text kept, when the text is longer than
 // `SQL_BYTES` or holds a zero byte.
 fn sql(c: Conn, text: const u8[:]) -> bool {
@@ -377,7 +377,7 @@ fn transaction_status(c: Conn) -> u8 {
     return slots[c.index].transaction;
 }
 
-// The server's process id for this session (what `pg_cancel` and `pg_stat_activity` name), 0 before login.
+// The server's process id for this session (what `pg::cancel` and `pg_stat_activity` name), 0 before login.
 fn backend_pid(c: Conn) -> i64 {
     detail_check(c);
     return slots[c.index].pid;
@@ -395,16 +395,16 @@ fn io_error(c: Conn) -> aukio::Err {
     return slots[c.index].io_error;
 }
 
-// Sets how many rows `pg_exec` and `pg_exec_prepared` fetch at a time (0, the default: all of them). With a batch size the
-// call returns after the first `rows` rows, `pg::has_more` says whether the statement has more, and `pg_fetch` brings the next
+// Sets how many rows `pg::exec` and `pg::exec_prepared` fetch at a time (0, the default: all of them). With a batch size the
+// call returns after the first `rows` rows, `pg::has_more` says whether the statement has more, and `pg::fetch` brings the next
 // batch, replacing the rows in the connection; the memory a huge result takes is the size of one batch. The connection
-// belongs to the cursor until the last batch, `pg_fetch_close` or `pg::abandon`.
+// belongs to the cursor until the last batch, `pg::fetch_close` or `pg::abandon`.
 fn fetch_size(c: Conn, rows: i64) {
     detail_check(c);
     slots[c.index].fetch_rows = if rows > 0 { rows } else { 0 };
 }
 
-// True while a cursor is open: the last batch was full and the statement has more rows, so `pg_fetch` has something to bring.
+// True while a cursor is open: the last batch was full and the statement has more rows, so `pg::fetch` has something to bring.
 fn has_more(c: Conn) -> bool {
     detail_check(c);
     return slots[c.index].state == SLOT_CURSOR;
@@ -571,8 +571,8 @@ fn last_notice(c: Conn) -> const u8[:] {
 
 // ---- Closing ----
 
-// Closes the socket of a connection immediately, without saying goodbye, and marks it unusable until `pg_connect` runs
-// again. Use it after `aukio_timeout` dropped a `pg_*` coroutine, whose connection is in an unknown state; `pg_cancel`
+// Closes the socket of a connection immediately, without saying goodbye, and marks it unusable until `pg::connect` runs
+// again. Use it after `aukio::timeout` dropped a `pg_*` coroutine, whose connection is in an unknown state; `pg::cancel`
 // first asks the server to stop the query. Safe to call on a closed connection.
 fn abandon(c: Conn) {
     detail_check(c);
@@ -585,7 +585,7 @@ fn detail_break(i: i64) {
     if slots[i].state != SLOT_FREE { slots[i].state = SLOT_BROKEN; }
 }
 
-// Frees a connection that is closed (after `pg_close` or `pg::abandon`; an open one is closed first without a goodbye).
+// Frees a connection that is closed (after `pg::close` or `pg::abandon`; an open one is closed first without a goodbye).
 // The handle is invalid afterwards.
 fn free(c: Conn) {
     detail_check(c);

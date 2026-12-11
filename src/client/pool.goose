@@ -3,7 +3,7 @@ namespace pg;
 // A small connection pool: a fixed number of slots reserved together, connected on demand and lent out one at a time.
 // A task that finds none free waits until another task gives one back. There is no background maintenance: a connection
 // that broke is noticed when it is next lent, by the failing query, and the application gives it back with `pg::release`,
-// which drops it and lets the next `pg_acquire` connect a fresh one.
+// which drops it and lets the next `pg::acquire` connect a fresh one.
 
 // The result buffers a pooled connection keeps when it is given back; a bigger result is freed on release, so an idle
 // pool does not hold the memory of its largest queries.
@@ -15,11 +15,11 @@ let MAX_POOL: i64 = 64;
 // A pool: `size` consecutive slots starting at `base`.
 struct Pool { base: i64 = -1, size: i64 = 0 }
 
-// What `pg_acquire` returns: the status and, when it is `Status.Ok`, the lent connection (connected, idle).
+// What `pg::acquire` returns: the status and, when it is `Status.Ok`, the lent connection (connected, idle).
 struct Acquired { status: Status, conn: Conn }
 
 // Reserves `size` connection slots (1 to `MAX_POOL`) that all connect to `addr` with this login. Never waits and never
-// connects; `pg_acquire` does. `Pool { base: -1 }` (not valid, check `pg::pool_valid`) when the size is out of range or the
+// connects; `pg::acquire` does. `Pool { base: -1 }` (not valid, check `pg::pool_valid`) when the size is out of range or the
 // login is refused (see `pg::login`).
 fn pool(size: i64, addr: aukio::Addr, user: const u8[:], database: const u8[:], password: const u8[:]) -> Pool {
     if size < 1 || size > MAX_POOL { return Pool {}; }
@@ -74,12 +74,12 @@ fn detail_pool_find_unconnected(p: Pool) -> i64 {
 // A task that finds no connection takes a ticket and is served in ticket order, so the one that has waited longest gets the
 // next connection back; the pool is fair, and the wait of the unluckiest task stays near the wait of the average one. Waiters
 // park on an Aukio wait list that `pg::release` wakes, so a connection reaches the next in line without a timer. They do
-// not use `aukio_notified`: its frame keeps a reference to the `Notify`, which stops Puffin handlers, whose frames Puffin
-// builds with `default<H>()`, from calling `pg_acquire` (Goose draft 55). `pg_detail_park` does what it does with the list
+// not use `aukio::notified`: its frame keeps a reference to the `Notify`, which stops Puffin handlers, whose frames Puffin
+// builds with `default<H>()`, from calling `pg::acquire` (Goose draft 55). `pg::detail_park` does what it does with the list
 // number as a plain value (it uses Aukio's `detail_` list functions: Aukio has no public wait that takes a number).
-// A task that is dropped (an `aukio_timeout` that ran out) cannot say it left, so every waiter also wakes every
+// A task that is dropped (an `aukio::timeout` that ran out) cannot say it left, so every waiter also wakes every
 // `PARK_MS` milliseconds and writes the time into a ring, and a ticket whose time is older than `TICKET_STALE_MS` is skipped by
-// whoever is next in line. `pg_acquire_within` leaves the queue at once when its own time runs out.
+// whoever is next in line. `pg::acquire_within` leaves the queue at once when its own time runs out.
 
 // The most tasks that wait for one pool at a time.
 let POOL_QUEUE: i64 = 1024;
@@ -218,7 +218,7 @@ fn pool_application(p: Pool, name: const u8[:]) -> bool {
 
 // Gives a connection back to its pool. One that is idle and outside a transaction goes back as it is; one that is broken,
 // busy (a query was dropped) or inside a transaction is closed, because it cannot be trusted, and its slot connects afresh
-// on the next `pg_acquire`. The next task in the queue of `pg_acquire` picks it up on its next look. Never waits.
+// on the next `pg::acquire`. The next task in the queue of `pg::acquire` picks it up on its next look. Never waits.
 fn release(c: Conn) {
     detail_check(c);
     if slots[c.index].pool_base <= 0 { detail_fatal("a connection that does not belong to a pool was released"); }

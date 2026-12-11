@@ -2,7 +2,7 @@
 // body decoder and the SCRAM parser, over many seeds. Nothing may abort or leave a result set inconsistent, and the
 // receive buffer must cut a stream into the same messages whatever the size of the reads. A failing run is reproduced by
 // its seed.
-import aukio from "github.com/nicodes/aukio@v0.4.1";
+import aukio from "github.com/nicodes/aukio@v0.5.0";
 import aukio_postgres from "../..";
 import platform.aukio;
 import support from "../support";

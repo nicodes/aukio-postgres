@@ -157,7 +157,7 @@ coro fn fk_fill(id: i64, s: aukio::TcpStream, need: i64) -> bool yield aukio::Wa
             fk_s[id].start = 0;
             fk_s[id].end = n;
         }
-        let r = aukio_read(s, fk_s[id].rx[fk_s[id].end..]);
+        let r = aukio::read(s, fk_s[id].rx[fk_s[id].end..]);
         if r.err != aukio::Err.Ok || r.n == 0 { return false; }
         fk_s[id].end += r.n;
     }
@@ -181,7 +181,7 @@ coro fn fk_next(id: i64, s: aukio::TcpStream, tagged: bool) -> FkMsg yield aukio
 fn fk_consume(id: i64, m: FkMsg) { fk_s[id].start += m.total; }
 
 coro fn fk_send(id: i64, s: aukio::TcpStream) -> bool yield aukio::Waits resume aukio::Event {
-    let w = aukio_write_all(s, fk_s[id].tx[..]);
+    let w = aukio::write_all(s, fk_s[id].tx[..]);
     fk_s[id].tx.clear();
     return w.err == aukio::Err.Ok;
 }
@@ -590,7 +590,7 @@ coro fn fk_session(id: i64, s: aukio::TcpStream) yield aukio::Waits resume aukio
             if sql == "SLEEP" {
                 // Never answers: the query is stuck. Wait for the client to give up.
                 fk_consume(id, m);
-                let r = aukio_read(stream, fk_s[id].sleep[..]);
+                let r = aukio::read(stream, fk_s[id].sleep[..]);
                 break;
             }
             if sql == "HANGUP" { break; }
@@ -676,7 +676,7 @@ coro fn fk_session(id: i64, s: aukio::TcpStream) yield aukio::Waits resume aukio
 coro fn fk_server<TT>(tasks: TT&, l: aukio::TcpListener, count: i64) -> i64 yield aukio::Waits resume aukio::Event {
     var n = 0;
     while n < count {
-        let a = aukio_accept(l);
+        let a = aukio::accept(l);
         if a.err == aukio::Err.Again { continue; }
         guard a.err == aukio::Err.Ok else { return -1; }
         aukio::spawn_detached(tasks, fk_session { n % 4, a.stream });

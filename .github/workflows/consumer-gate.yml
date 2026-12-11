@@ -45,7 +45,7 @@ jobs:
 
   gate:
     needs: candidate
-    uses: nicodes/aukio/.github/workflows/consumer-gate-reusable.yml@44e2d6cfcfea98f44ce29ad054310265183b0897
+    uses: nicodes/aukio/.github/workflows/consumer-gate-reusable.yml@2265af559238ba994c813efefb9505e1808a46a4
     with:
       library: aukio-postgres
       candidate: ${{ needs.candidate.outputs.sha }}

@@ -1,0 +1,53 @@
+name: Consumer gate
+
+run-name: "Consumer gate · ${{ github.event.pull_request.title || inputs.ref || github.ref_name }}"
+
+# Release gate: builds this library's known consumers against a release candidate (see the reusable workflow for
+# what it checks). Before tagging a release, run it on the exact commit and tag only when it is green:
+#
+#     gh workflow run consumer-gate.yml -f ref=<commit>
+#
+# A pull request runs it when it carries the `consumer-gate` label. A pushed `v0.*` tag runs it again as a check
+# on the published tag; a red tag run means the release must be withdrawn and replaced by a patch release.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Release candidate to test, as a commit, branch or tag (default is the selected branch's head)
+        required: false
+  pull_request:
+    types: [labeled]
+  push:
+    tags: ["v0.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: consumer-gate-${{ github.event.pull_request.number || inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  candidate:
+    if: "${{ github.event_name != 'pull_request' || github.event.label.name == 'consumer-gate' }}"
+    name: Candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  gate:
+    needs: candidate
+    uses: nicodes/aukio/.github/workflows/consumer-gate-reusable.yml@44e2d6cfcfea98f44ce29ad054310265183b0897
+    with:
+      library: aukio-postgres
+      candidate: ${{ needs.candidate.outputs.sha }}
+    secrets:
+      consumer_token: ${{ secrets.CONSUMER_GATE_TOKEN }}

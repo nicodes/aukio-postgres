@@ -141,6 +141,12 @@ ok close again
 ok queries finished
 ok connections served
 ok goodbyes
+ok deprecated names: connect
+ok deprecated names: simple
+ok deprecated names: text
+ok deprecated names: exec
+ok deprecated names: echoed text
+ok deprecated names finished
 ok timeout: connect
 ok timeout: stuck query
 ok timeout: waited the deadline
@@ -151,7 +157,7 @@ ok timeout: cancel carries the key
 ok timeout: closed connection refuses queries
 ok timeout: reconnect
 ok timeout: query after reconnect
-ok timeout: aukio_timeout dropped the query
+ok timeout: aukio::timeout dropped the query
 ok timeout: second cancel
 ok timeout: abandoned
 ok timeouts finished

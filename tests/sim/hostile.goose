@@ -1,7 +1,7 @@
 // A hostile or broken server against the client, on the simulation backend: malformed and unexpected messages, oversized
 // messages, copy requests, unsolicited data between exchanges, and a server that is not asked for the password. The client
 // must answer each with an error status and a closed connection, never with a crash, and must not leak the password.
-import aukio from "github.com/nicodes/aukio@v0.4.1";
+import aukio from "github.com/nicodes/aukio@v0.5.0";
 import aukio_postgres from "../..";
 import platform.aukio;
 import support from "../support";
@@ -30,7 +30,7 @@ coro fn hostile(which: i64) -> i64 yield aukio::Waits resume aukio::Event {
     let c = pg::connection();
     pg::server(c, aukio::localhost_v4(PORT));
     pg::login(c, "alice", "shop", "secret");
-    let st = pg_connect(c);
+    let st = pg::connect(c);
     if st != pg::Status.Ok { pg::free(c); return -1; }
     var want = pg::Status.Protocol;
     if which == 0 { pg::sql(c, "BADROW"); }
@@ -40,12 +40,12 @@ coro fn hostile(which: i64) -> i64 yield aukio::Waits resume aukio::Event {
     else if which == 4 { pg::sql(c, "HUGE"); want = pg::Status.TooLarge; }
     else if which == 5 { pg::sql(c, "BADREADY"); }
     else { pg::sql(c, "EXTRAZ"); }
-    let r = pg_exec(c);
+    let r = pg::exec(c);
     if which == 6 {
         // The first answer is fine; the extra ReadyForQuery that follows it must not be taken for the next answer.
         check_status("hostile 6: first answer", r, pg::Status.Ok);
         pg::sql(c, "SELECT 1");
-        let r2 = pg_exec(c);
+        let r2 = pg::exec(c);
         check_status("hostile 6: unsolicited ReadyForQuery", r2, want);
     } else {
         check_status("hostile: statement kind", r, want);
@@ -60,13 +60,13 @@ coro fn trusting() -> i64 yield aukio::Waits resume aukio::Event {
     let c = pg::connection();
     pg::server(c, aukio::localhost_v4(PORT));
     pg::login(c, "alice", "shop", "a-password-the-server-never-asked-for");
-    let st = pg_connect(c);
+    let st = pg::connect(c);
     check_status("trust: connect", st, pg::Status.Ok);
     pg::sql(c, "SELECT 1");
-    let r = pg_exec(c);
+    let r = pg::exec(c);
     check_status("trust: query", r, pg::Status.Ok);
     check_int("trust: no password message was sent", fk_password_messages, 0);
-    pg_close(c);
+    pg::close(c);
     pg::free(c);
     return 1;
 }

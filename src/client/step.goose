@@ -220,7 +220,7 @@ fn detail_begin_op(c: Conn, need_sql: bool) -> Status {
     return Status.Ok;
 }
 
-// Two independent 64-bit hashes of a statement's SQL text and parameter types: what `pg_exec_prepared` recognises a
+// Two independent 64-bit hashes of a statement's SQL text and parameter types: what `pg::exec_prepared` recognises a
 // statement by. (The text itself is not kept, which would cost `SQL_BYTES` per statement and connection.)
 fn detail_statement_hashes(sql: const u8[:], p: const Params&) -> u64, u64 {
     var h1: u64 = 0xcbf29ce484222325;

@@ -1,0 +1,45 @@
+{{style}}
+<section>
+  <h2 id="tasks">Mise tasks</h2>
+  <p>Run these from a checkout. Every task works from a clean checkout after <code>mise run setup</code>, and <code>mise run help</code> lists them offline.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>mise run setup</code></td><td>Installs the tools from the lockfile, builds the pinned Goose compiler into <code>.artifacts/goose-build</code> and writes the platform file next to each program.</td></tr>
+      <tr><td><code>mise run build</code></td><td>Type-checks every program and builds each test program natively.</td></tr>
+      <tr><td><code>mise run test</code></td><td>Runs lint, unit, simulation, fuzz and security checks, each program both in process and as a native executable.</td></tr>
+      <tr><td><code>mise run test:lint</code></td><td>Formatting, the pure-Goose rule and the documentation checks.</td></tr>
+      <tr><td><code>mise run test:unit</code></td><td>Hash vectors from FIPS and RFC documents, message encodings against hand-worked bytes, framing, decoders and the SCRAM exchange of RFC 7677.</td></tr>
+      <tr><td><code>mise run test:sim</code></td><td>The whole client against a scripted server on Aukio's simulation backend: every login method, queries, transactions, limits, deadlines, cancellation, the pool and injected network faults.</td></tr>
+      <tr><td><code>mise run test:security</code></td><td>A hostile server (bad proofs, huge iteration counts, foreign nonces, oversized and malformed messages) and misused handles.</td></tr>
+      <tr><td><code>mise run test:fuzz</code></td><td>20,000 seeded inputs through the message decoders, with coverage floors.</td></tr>
+      <tr><td><code>mise run test:integration</code></td><td>Starts the official <code>postgres</code> image, pinned by digest, in docker or podman, with roles for each login method, runs the client against it and removes the container. Linux and macOS with a container engine.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Run one program directly with <code>mise exec -- goose run --debug tests/sim/main.goose</code>. To use a server you already have, set <code>PGHOST</code> and <code>PGPORT</code> and the roles from <code>tests/integration/postgres/setup.sh</code>, then run <code>python tools/run_tests.py integration</code>.</p>
+</section>
+<section>
+  <h2 id="environment">Environment variables</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Variable</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>PGHOST</code>, <code>PGPORT</code></td><td>The server for <code>examples/leaderboard</code> and the integration program. With both set, the integration task uses that server instead of starting a container.</td></tr>
+      <tr><td><code>PG_NATIVE=0</code></td><td>Skips the native executables in the test tasks, for a machine without a C compiler.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2 id="troubleshooting">Troubleshooting</h2>
+  <dl>
+    <dt id="missing-platform">cannot find the module platform.aukio</dt>
+    <dd>Run <code>mise run setup</code>, or generate the file with Aukio's <code>gen_platform</code>.</dd>
+    <dt id="auth-failed">The status is Server with SQLSTATE 28P01</dt>
+    <dd>The password or user is wrong, or <code>pg_hba.conf</code> has no rule for it.</dd>
+    <dt id="auth-unsupported">The status is Auth</dt>
+    <dd>The server asked for a method the client does not implement (for example GSS, SSPI or SCRAM-SHA-256-PLUS only), or its SCRAM proof did not verify.</dd>
+    <dt id="no-tls">The server requires SSL</dt>
+    <dd>0.1 has no TLS. Allow a plain connection for the client's address, or connect through a tunnel.</dd>
+    <dt id="too-large">The status is TooLarge</dt>
+    <dd>A result went past <code>pg::result_limit</code>, or one message past 64 MiB. See the limits in the guide, and fetch in batches with <code>pg::fetch_size</code>.</dd>
+  </dl>
+</section>

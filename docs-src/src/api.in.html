@@ -1,0 +1,8 @@
+{{style}}
+<section>
+  <h2 id="overview">Overview</h2>
+  <p>Every public declaration of the package, generated from the Goose source in the repository and checked on each build: a declaration without a description fails the build. Types and ordinary functions live in the <code>pg</code> namespace. Operations that wait on the network are coroutines in the same namespace, such as <code>pg::exec</code>. The old top-level <code>pg_*</code> names remain for one release as deprecated wrappers. A connection is a flat handle, <code>pg::Conn</code>, because a coroutine that runs under <code>aukio::timeout</code> may take only values of a fixed size.</p>
+  <p>Every operation yields <code>aukio::Waits</code> and resumes with <code>aukio::Event</code>, like any Aukio task. Each source link opens the declaration on <code>main</code>.</p>
+  {{api-index}}
+</section>
+{{api}}

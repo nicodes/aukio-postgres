@@ -1,0 +1,17 @@
+{
+  "name": "aukio-postgres",
+  "url": "https://nicodes.github.io/aukio-postgres/",
+  "repository": "https://github.com/nicodes/aukio-postgres",
+  "description": "A PostgreSQL client for Goose on Aukio: logins up to SCRAM-SHA-256, typed parameters and results, transactions, deadlines with cancellation, and a fair pool, with small per-connection memory.",
+  "pages": [
+    {"slug": "start", "label": "Quickstart"},
+    {"slug": "guide", "label": "Guides", "grouped": true},
+    {"slug": "api", "label": "API"},
+    {"slug": "benchmarks", "label": "Benchmarks"},
+    {"slug": "commands", "label": "Commands"}
+  ],
+  "assets": {
+    "leaderboard-main.goose": "../downloads/leaderboard-main.goose",
+    "leaderboard-tasks.goose": "../downloads/leaderboard-tasks.goose"
+  }
+}
